@@ -4,6 +4,15 @@
 
 ---
 
+## [v0.1.2] — 2026-12-25 (Phase 1.2: Clean App-Launcher Home & Segmented Sub-Tabs)
+
+### Improved
+- **Clean Smartphone-Style Home:** เหลือเฉพาะตารางไอคอนแอปพร้อมป้าย `ON/OFF` บนมุมไอคอน (ซ่อนสวิตช์ด่วนเป็นปุ่มเปิด-ปิดได้)
+- **Segmented Sub-Tabs:** แยกหน้า Settings และ Timeline เป็นแท็บย่อย ไม่ต้องเลื่อนไถหน้าจอยาวๆ
+- **1:1 Preview Parity:** ซิงก์หน้า Preview ให้แสดงผลแบบหน้าต่างกระจกฝ้าเหมือนใน SillyTavern 100% พร้อมปุ่มสลับขนาดจอมือถือ/ปกติ
+
+---
+
 ## [v0.1.1] — 2026-12-25 (Phase 1.1: Frosted-Glass App Launcher & Mobile UI Overhaul)
 
 ### Changed & Improved

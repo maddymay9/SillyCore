@@ -4,12 +4,35 @@
  * Always update this file alongside manifest.json, PROJECT_MASTER.md, and CHANGELOG.md.
  */
 
-export const APP_VERSION = '0.1.1';
+export const APP_VERSION = '0.1.2';
 export const RELEASE_DATE = '2026-12-25';
 export const RELEASE_DATE_TH = '25 ธันวาคม 2026';
-export const CURRENT_PHASE = 'Phase 1 — Core Foundation & App-Launcher UI';
+export const CURRENT_PHASE = 'Phase 1 — App-Launcher UI & Segmented Sub-Tabs';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '0.1.2',
+    date: '2026-12-25',
+    dateThai: '25 ธ.ค. 2026',
+    phase: 'Phase 1.2',
+    title: 'Home App Grid สะอาดตาแบบหน้าจอมือถือ + แยกแท็บย่อยไม่ต้องเลื่อนยาว',
+    summary:
+      'ปรับหน้าหลักให้เหลือเฉพาะตารางไอคอนแอป + ป้าย ON/OFF บนมุมไอคอน (ซ่อนสวิตช์ด่วนเป็นปุ่มกดเปิด) แยก Settings และ Timeline เป็นแท็บย่อยไม่ต้องไถยาว พร้อมซิงก์หน้า Preview ให้เหมือนใน SillyTavern 100%',
+    highlights: [
+      {
+        category: 'Clean App Home',
+        text: 'หน้า Home เหมือนหน้าจอมือถือจริง มีป้าย ON/OFF ชัดเจนบนมุมไอคอนแต่ละระบบ และแถบสรุปด้านล่างแบบกะทัดรัด',
+      },
+      {
+        category: 'Zero Long Scroll',
+        text: 'แยกหน้า Settings เป็นแท็บย่อย (โมดูล / ธีม 8 สี / Storage & API / Inspector / นำเข้าเซฟ) และ Timeline เป็นแท็บย่อย (ค้นความจำ / Auto-Recall / เพิ่มความจำ)',
+      },
+      {
+        category: '1:1 Preview Sync',
+        text: 'หน้า Preview แสดงหน้าต่างกระจกฝ้าเหมือนใน SillyTavern ทุกประการ พร้อมปุ่มสลับดูขนาดจอมือถือ / หน้าต่างปกติ',
+      },
+    ],
+  },
   {
     version: '0.1.1',
     date: '2026-12-25',

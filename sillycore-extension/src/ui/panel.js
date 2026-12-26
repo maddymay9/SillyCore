@@ -1,6 +1,6 @@
 /**
- * SillyCore — Frosted-Glass App-Launcher Extension Panel
- * Faithful to SillyCore's iconic springboard aesthetic, rebuilt mobile-first for Android & Desktop.
+ * SillyCore — Frosted-Glass App-Launcher Extension Panel (v0.1.2)
+ * Smartphone-style App Grid Home + Segmented Sub-Tabs (zero endless vertical scrolling).
  */
 
 import {
@@ -68,6 +68,9 @@ export class SillyCorePanel {
   constructor({ getCurrentChatId }) {
     this.getCurrentChatId = getCurrentChatId || (() => 'default');
     this.activePane = 'home';
+    this.controlSubTab = 'modules'; // 'modules' | 'themes' | 'storage' | 'inspector'
+    this.timelineSubTab = 'search'; // 'search' | 'add'
+    this.showQuickSwitches = false;
     this.memoryQuery = '';
     this.dialog = null;
   }
@@ -178,12 +181,15 @@ export class SillyCorePanel {
     const tilesHtml = APP_TILES.map((tile) => {
       const modState = tile.moduleId ? settings.modules[tile.moduleId] : null;
       const isOff = tile.moduleId ? !modState?.enabled : false;
+      const badgeHtml = tile.moduleId
+        ? `<span class="sc-app-badge ${modState?.enabled ? 'is-on' : ''}">${modState?.enabled ? 'ON' : 'OFF'}</span>`
+        : '';
       const subText = tile.moduleId
         ? modState?.enabled
           ? EXECUTION_MODES[modState.mode]?.shortLabel || 'เปิด'
           : 'ปิด'
         : tile.id === 'control'
-          ? 'ศูนย์ควบคุม'
+          ? 'ตั้งค่า'
           : tile.id === 'piggyback'
             ? 'Sync Lab'
             : `v${APP_VERSION}`;
@@ -192,6 +198,7 @@ export class SillyCorePanel {
         <button type="button" class="sc-app-tile ${isOff ? 'is-off' : ''}" data-sc-action="open-pane" data-pane="${esc(tile.id)}">
           <span class="sc-app-glyph" style="background:${tile.grad}">
             <i class="${tile.icon}" style="font-size:21px"></i>
+            ${badgeHtml}
           </span>
           <span class="sc-app-label">${esc(tile.label)}</span>
           <span class="sc-app-sub">${esc(subText)}</span>
@@ -199,51 +206,141 @@ export class SillyCorePanel {
       `;
     }).join('');
 
-    const quickSwitchesHtml = MODULES.filter((m) => !m.isSystem)
-      .map((m) => {
-        const st = settings.modules[m.id] || { enabled: false, mode: m.defaultMode };
-        return `
-          <div class="sc-row">
-            <div class="sc-row-info">
-              <div class="sc-row-name">${esc(m.name)}</div>
-              <div class="sc-row-sub">${esc(st.enabled ? EXECUTION_MODES[st.mode]?.label || 'เปิดอยู่' : 'ปิดการทำงาน (0 tokens)')}</div>
-            </div>
-            ${renderSwitch(m.id, st.enabled)}
-          </div>
-        `;
-      })
-      .join('');
+    const quickDrawerHtml = this.showQuickSwitches
+      ? `
+        <div class="sc-card">
+          ${MODULES.filter((m) => !m.isSystem)
+            .map((m) => {
+              const st = settings.modules[m.id] || { enabled: false, mode: m.defaultMode };
+              return `
+                <div class="sc-row">
+                  <div class="sc-row-info">
+                    <div class="sc-row-name">${esc(m.name)}</div>
+                    <div class="sc-row-sub">${esc(st.enabled ? EXECUTION_MODES[st.mode]?.label || 'เปิดอยู่' : 'ปิด (0 tokens)')}</div>
+                  </div>
+                  ${renderSwitch(m.id, st.enabled)}
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `
+      : '';
 
     return `
-      <div class="sc-home-meta">
-        <span>เปิด <strong style="color:var(--sc-text)" class="sc-mono">${enabledCount}/9</strong> โมดูล · ฉีด <strong style="color:var(--sc-text)" class="sc-mono">${totalTokens}t</strong></span>
-        <span class="sc-mono">${esc(settings.storageMode)}</span>
-      </div>
-
       <div class="sc-app-grid">${tilesHtml}</div>
 
-      <div class="sc-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-          <h3 class="sc-card-title">เปิด-ปิดโมดูลด่วน (Master Switches)</h3>
-          <button type="button" class="sc-btn" style="min-height:30px;padding:4px 10px;font-size:11.5px" data-sc-action="open-pane" data-pane="control">ตั้งค่าละเอียด</button>
+      <div class="sc-home-footer">
+        <div>
+          เปิด <strong style="color:var(--sc-text)" class="sc-mono">${enabledCount}/9</strong> โมดูล ·
+          <strong style="color:var(--sc-text)" class="sc-mono">${totalTokens}t</strong> ·
+          <span class="sc-mono">${esc(settings.storageMode)}</span>
         </div>
-        <div>${quickSwitchesHtml}</div>
+        <button type="button" class="sc-btn" style="min-height:30px;padding:4px 10px;font-size:11.5px" data-sc-action="toggle-quick-switches">
+          ${this.showQuickSwitches ? 'ซ่อนสวิตช์' : 'สวิตช์ด่วน'}
+        </button>
       </div>
+
+      ${quickDrawerHtml}
     `;
   }
 
   async _renderControlPane(settings) {
-    const profiles = listConnectionProfiles();
-    const diag = await getLorebookDiagnostics();
-    const inj = injector.getSnapshot();
+    const subTabs = [
+      { id: 'modules', label: 'โมดูล' },
+      { id: 'themes', label: 'ธีม 8 สี' },
+      { id: 'storage', label: 'Storage/API' },
+      { id: 'inspector', label: 'Inspector' },
+    ];
 
-    const themeHtml = THEME_SWATCHES.map((t) => `
-      <button type="button" class="sc-theme-chip ${settings.theme === t.id ? 'is-active' : ''}" data-sc-action="set-theme" data-theme="${esc(t.id)}">
-        <span class="sc-theme-swatch" style="background:${t.color}"></span>
-        <span>${esc(t.label)}</span>
-      </button>
-    `).join('');
+    const segBar = `
+      <div class="sc-segbar">
+        ${subTabs
+          .map(
+            (t) =>
+              `<button type="button" class="sc-seg-btn ${this.controlSubTab === t.id ? 'is-active' : ''}" data-sc-action="control-subtab" data-subtab="${t.id}">${t.label}</button>`
+          )
+          .join('')}
+      </div>
+    `;
 
+    if (this.controlSubTab === 'themes') {
+      const themeHtml = THEME_SWATCHES.map(
+        (t) => `
+          <button type="button" class="sc-theme-chip ${settings.theme === t.id ? 'is-active' : ''}" data-sc-action="set-theme" data-theme="${esc(t.id)}">
+            <span class="sc-theme-swatch" style="background:${t.color}"></span>
+            <span>${esc(t.label)}</span>
+          </button>
+        `
+      ).join('');
+      return `
+        ${segBar}
+        <div class="sc-card">
+          <h3 class="sc-card-title">เลือกธีมหน้าต่าง (8 Signature Themes)</h3>
+          <p class="sc-card-desc">5 ธีมมืดกระจกฝ้า + 3 ธีมสว่างพาสเทล เปลี่ยนทันทีโดยไม่ต้องรีโหลด</p>
+          <div class="sc-theme-grid">${themeHtml}</div>
+        </div>
+      `;
+    }
+
+    if (this.controlSubTab === 'storage') {
+      const profiles = listConnectionProfiles();
+      const diag = await getLorebookDiagnostics();
+      return `
+        ${segBar}
+        <div class="sc-card">
+          <h3 class="sc-card-title">โหมดจัดเก็บข้อมูล (Storage Adapter)</h3>
+          <select class="sc-select" data-sc-change="storage-mode">
+            ${Object.values(STORAGE_MODES)
+              .map((m) => `<option value="${esc(m.id)}" ${settings.storageMode === m.id ? 'selected' : ''}>${esc(m.label)}</option>`)
+              .join('')}
+          </select>
+          <p class="sc-card-desc">${esc(STORAGE_MODES[settings.storageMode]?.description || '')}</p>
+        </div>
+
+        <div class="sc-card">
+          <h3 class="sc-card-title">แยกเลน API พื้นหลัง (Separate Cheap Lane)</h3>
+          <select class="sc-select" data-sc-change="lane-mode">
+            <option value="profile" ${settings.api?.laneMode === 'profile' ? 'selected' : ''}>ST Connection Profile (แนะนำ — ไม่รบกวนโมเดลหลัก)</option>
+            <option value="custom" ${settings.api?.laneMode === 'custom' ? 'selected' : ''}>Custom API URL + Key</option>
+            <option value="native" ${settings.api?.laneMode === 'native' ? 'selected' : ''}>Native ST Fallback</option>
+          </select>
+          <div class="sc-card-desc">
+            Profiles ใน ST: <strong class="sc-mono">${profiles.length}</strong> · Lorebook: <strong>${esc(diag.note)}</strong>
+          </div>
+        </div>
+      `;
+    }
+
+    if (this.controlSubTab === 'inspector') {
+      const inj = injector.getSnapshot();
+      return `
+        ${segBar}
+        <div class="sc-card">
+          <div style="display:flex;justify-content:space-between;align-items:baseline">
+            <h3 class="sc-card-title">Unified Injection Inspector</h3>
+            <span class="sc-mono" style="font-size:12px;color:var(--sc-accent)">รวม ${inj.totalTokens} tokens</span>
+          </div>
+          ${inj.items.length === 0
+            ? '<p class="sc-card-desc">ยังไม่มี Prompt ที่ฉีดเข้า ST ในขณะนี้ (0 tokens)</p>'
+            : inj.items
+                .map(
+                  (i) => `
+                <div style="display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--sc-border)">
+                  <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600">
+                    <span>${esc(i.label)}</span>
+                    <span class="sc-mono">${i.tokens}t</span>
+                  </div>
+                  <pre class="sc-pre">${esc(i.text)}</pre>
+                </div>
+              `
+                )
+                .join('')}
+        </div>
+      `;
+    }
+
+    // Default sub-tab: modules
     const modulesHtml = MODULES.filter((m) => !m.isSystem)
       .map((m) => {
         const st = settings.modules[m.id] || { enabled: false, mode: m.defaultMode };
@@ -266,59 +363,10 @@ export class SillyCorePanel {
       .join('');
 
     return `
+      ${segBar}
       <div class="sc-card">
-        <h3 class="sc-card-title">เลือกธีมหน้าต่าง (8 Themes)</h3>
-        <div class="sc-theme-grid">${themeHtml}</div>
-      </div>
-
-      <div class="sc-card">
-        <h3 class="sc-card-title">โหมดจัดเก็บข้อมูล (Storage Adapter) & เลน API</h3>
-        <div>
-          <label class="sc-card-desc" style="display:block;margin-bottom:6px">โหมดจัดเก็บข้อมูล (แนะนำ IndexedDB เพื่อความลื่นสูงสุด)</label>
-          <select class="sc-select" data-sc-change="storage-mode">
-            ${Object.values(STORAGE_MODES)
-              .map((m) => `<option value="${esc(m.id)}" ${settings.storageMode === m.id ? 'selected' : ''}>${esc(m.label)}</option>`)
-              .join('')}
-          </select>
-        </div>
-        <div>
-          <label class="sc-card-desc" style="display:block;margin-bottom:6px">แยกเลน API พื้นหลัง (ไม่รบกวนโมเดลหลักที่เสียเงิน)</label>
-          <select class="sc-select" data-sc-change="lane-mode">
-            <option value="profile" ${settings.api?.laneMode === 'profile' ? 'selected' : ''}>ST Connection Profile (แนะนำ)</option>
-            <option value="custom" ${settings.api?.laneMode === 'custom' ? 'selected' : ''}>Custom API URL + Key</option>
-            <option value="native" ${settings.api?.laneMode === 'native' ? 'selected' : ''}>Native ST Fallback</option>
-          </select>
-        </div>
-        <div class="sc-card-desc">
-          Connection Profiles ใน ST: <strong class="sc-mono">${profiles.length}</strong> · Lorebook Bridge: <strong>${esc(diag.note)}</strong>
-        </div>
-      </div>
-
-      <div class="sc-card">
-        <h3 class="sc-card-title">ศูนย์ควบคุม 9 โมดูล & โหมดการทำงาน</h3>
+        <h3 class="sc-card-title">เปิด-ปิด &amp; เลือกโหมด 9 โมดูล</h3>
         <div>${modulesHtml}</div>
-      </div>
-
-      <div class="sc-card">
-        <div style="display:flex;justify-content:space-between;align-items:baseline">
-          <h3 class="sc-card-title">Unified Injection Inspector</h3>
-          <span class="sc-mono" style="font-size:12px;color:var(--sc-accent)">รวม ${inj.totalTokens} tokens</span>
-        </div>
-        ${inj.items.length === 0
-          ? '<p class="sc-card-desc">ยังไม่มี Prompt ที่ฉีดเข้า ST ในขณะนี้ (0 tokens)</p>'
-          : inj.items
-              .map(
-                (i) => `
-              <div style="display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--sc-border)">
-                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600">
-                  <span>${esc(i.label)}</span>
-                  <span class="sc-mono">${i.tokens}t</span>
-                </div>
-                <pre class="sc-pre">${esc(i.text)}</pre>
-              </div>
-            `
-              )
-              .join('')}
       </div>
     `;
   }
@@ -331,34 +379,49 @@ export class SillyCorePanel {
       ...(chatState.timeline?.anchors || []),
       ...hidden.map((h) => ({ ...h, source: 'hidden_archive', type: 'milestone' })),
     ];
-    const resultsHtml = this._buildMemoryResultsHtml(allDocs, this.memoryQuery);
 
-    return `
+    const segBar = `
+      <div class="sc-segbar">
+        <button type="button" class="sc-seg-btn ${this.timelineSubTab === 'search' ? 'is-active' : ''}" data-sc-action="timeline-subtab" data-subtab="search">ค้นความจำ (${allDocs.length})</button>
+        <button type="button" class="sc-seg-btn ${this.timelineSubTab === 'add' ? 'is-active' : ''}" data-sc-action="timeline-subtab" data-subtab="add">+ เพิ่มความจำ</button>
+      </div>
+    `;
+
+    const headerCard = `
       <div class="sc-card">
         <div class="sc-row" style="border:none;padding:0">
           <div class="sc-row-info">
             <div class="sc-row-name">เปิดใช้งาน Timeline v3</div>
-            <div class="sc-row-sub">Anchors: ${chatState.timeline?.anchors?.length || 0} · Hidden Archive: ${hidden.length} · Zero-Cost Thai BM25</div>
+            <div class="sc-row-sub">Anchors: ${chatState.timeline?.anchors?.length || 0} · Hidden Archive: ${hidden.length} · ฟรี 0 API</div>
           </div>
           ${renderSwitch('timeline', modState.enabled)}
         </div>
       </div>
+    `;
 
-      <div class="sc-card">
-        <h3 class="sc-card-title">ค้นความจำภาษาไทยฟรี (Zero API Cost)</h3>
-        <input id="sc-mem-search" class="sc-input" type="search" value="${esc(this.memoryQuery)}" placeholder="พิมพ์คำค้น เช่น สัญญา, แผนการ, ชื่อตัวละคร..." />
-        <div id="sc-mem-results">${resultsHtml}</div>
-      </div>
+    if (this.timelineSubTab === 'add') {
+      return `
+        ${headerCard}
+        ${segBar}
+        <div class="sc-card">
+          <h3 class="sc-card-title">จดความจำสำคัญ / คำสัญญา / คำสั่งกำกับ</h3>
+          <select id="sc-new-anc-type" class="sc-select">
+            ${Object.values(MEMORY_ANCHOR_TYPES)
+              .map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`)
+              .join('')}
+          </select>
+          <textarea id="sc-new-anc-text" class="sc-textarea" style="min-height:84px;font-family:inherit" placeholder="พิมพ์รายละเอียดที่ห้ามลืม..."></textarea>
+          <button type="button" class="sc-btn sc-btn-primary" data-sc-action="add-memory-anchor">บันทึกเข้าคลังความจำ</button>
+        </div>
+      `;
+    }
 
+    return `
+      ${headerCard}
+      ${segBar}
       <div class="sc-card">
-        <h3 class="sc-card-title">เพิ่มความจำสำคัญ / คำสัญญาด้วยตนเอง</h3>
-        <select id="sc-new-anc-type" class="sc-select">
-          ${Object.values(MEMORY_ANCHOR_TYPES)
-            .map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`)
-            .join('')}
-        </select>
-        <textarea id="sc-new-anc-text" class="sc-textarea" style="min-height:72px;font-family:inherit" placeholder="จดคำสัญญา คำพูดสำคัญ แผนธุรกิจ หรือคำสั่งกำกับที่ห้ามลืม..."></textarea>
-        <button type="button" class="sc-btn sc-btn-primary" data-sc-action="add-memory-anchor">บันทึกเข้าคลังความจำ</button>
+        <input id="sc-mem-search" class="sc-input" type="search" value="${esc(this.memoryQuery)}" placeholder="ค้นความจำภาษาไทย เช่น สัญญา, แผนการ, ชื่อคน..." />
+        <div id="sc-mem-results">${this._buildMemoryResultsHtml(allDocs, this.memoryQuery)}</div>
       </div>
     `;
   }
@@ -371,7 +434,7 @@ export class SillyCorePanel {
       : '';
 
     if (!hits.length) {
-      return `${tokenLine}<p class="sc-card-desc">ยังไม่มีข้อมูลความจำในแชทนี้ — ลองเพิ่มความจำด้านล่าง หรือเปิดโหมด Piggyback เพื่อให้บันทึกอัตโนมัติ</p>`;
+      return `${tokenLine}<p class="sc-card-desc">ยังไม่มีข้อมูลความจำในแชทนี้ — กดแท็บ "+ เพิ่มความจำ" หรือเปิด Piggyback</p>`;
     }
 
     return (
@@ -481,7 +544,7 @@ export class SillyCorePanel {
       <div class="sc-card">
         <h3 class="sc-card-title">สถานะการพัฒนา: ${esc(mod?.phase || 'Planned')}</h3>
         <p class="sc-card-desc">
-          สวิตช์เปิด-ปิดและโหมดการทำงานของโมดูลนี้เชื่อมต่อกับ Core Engine แล้ว (ถ้าเลือก Piggyback ระบบจะรวม Schema เข้าเทิร์นอัตโนมัติ) ส่วน UI เฉพาะของโมดูลนี้จะเปิดให้ใช้งานเต็มรูปแบบใน <strong>${esc(mod?.phase || 'เฟสถัดไป')}</strong>
+          สวิตช์เปิด-ปิดและโหมดการทำงานของโมดูลนี้เชื่อมต่อกับ Core Engine แล้ว ส่วน UI เฉพาะของโมดูลนี้จะเปิดให้ใช้งานเต็มรูปแบบใน <strong>${esc(mod?.phase || 'เฟสถัดไป')}</strong>
         </p>
       </div>
     `;
@@ -495,6 +558,18 @@ export class SillyCorePanel {
     }
     if (action === 'open-pane' && dataset.pane) {
       this.activePane = dataset.pane;
+      this.render();
+    }
+    if (action === 'toggle-quick-switches') {
+      this.showQuickSwitches = !this.showQuickSwitches;
+      this.render();
+    }
+    if (action === 'control-subtab' && dataset.subtab) {
+      this.controlSubTab = dataset.subtab;
+      this.render();
+    }
+    if (action === 'timeline-subtab' && dataset.subtab) {
+      this.timelineSubTab = dataset.subtab;
       this.render();
     }
     if (action === 'open-whats-new') {
@@ -528,6 +603,7 @@ export class SillyCorePanel {
         createdAt: Date.now(),
       });
       await storage.saveChatState(chatId, chatState);
+      this.timelineSubTab = 'search';
       this.render();
     }
     if (action === 'test-piggyback') {
