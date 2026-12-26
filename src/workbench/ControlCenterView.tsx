@@ -231,8 +231,8 @@ export function ControlCenterView({
           </div>
 
           <div className="pt-4 border-t sc-hairline space-y-2.5">
-            <h3 className="text-sm font-semibold">ธีมหน้าต่าง (6 Curated Themes)</h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <h3 className="text-sm font-semibold">ธีมหน้าต่าง (8 Signature Themes)</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {THEME_OPTIONS.map((t) => (
                 <button
                   key={t.id}

@@ -4,12 +4,39 @@
  * Always update this file alongside manifest.json, PROJECT_MASTER.md, and CHANGELOG.md.
  */
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.1.1';
 export const RELEASE_DATE = '2026-12-25';
 export const RELEASE_DATE_TH = '25 ธันวาคม 2026';
-export const CURRENT_PHASE = 'Phase 1 — Core Foundation & UI Shell';
+export const CURRENT_PHASE = 'Phase 1 — Core Foundation & App-Launcher UI';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '0.1.1',
+    date: '2026-12-25',
+    dateThai: '25 ธ.ค. 2026',
+    phase: 'Phase 1.1',
+    title: 'ยกเครื่อง UI เป็น Frosted-Glass App Launcher สไตล์ต้นฉบับ + รองรับจอมือถือเต็มรูปแบบ',
+    summary:
+      'เปลี่ยนหน้าต่าง Extension จากแถบข้างที่บีบจอมือถือมาเป็นหน้าต่างกระจกฝ้า App Launcher Grid (3 คอลัมน์บนมือถือ / 4 คอลัมน์บนคอม) พร้อม 8 ธีมต้นฉบับและสวิตช์เปิด-ปิดแบบ iOS',
+    highlights: [
+      {
+        category: 'App Launcher Home',
+        text: 'หน้าหลักแบบตารางไอคอนแอป (Timeline, Reply Studio, NPC Forge, Relations, World, Phone, Enhance, Prose, Director, Piggyback, Roadmap, Settings) พร้อมแถบเปิด-ปิดโมดูลด่วนด้านล่าง',
+      },
+      {
+        category: 'Mobile Ergonomics',
+        text: 'แก้หน้าจอมือถือ Android ให้แสดงผลแบบ Bottom-Sheet เต็มตา (92dvh), หัวข้อแถวเดียว 54px และแถบแจ้งเตือนอัปเดตแบบบางเฉียบ 1 บรรทัดไม่กินพื้นที่จอ',
+      },
+      {
+        category: '8 Signature Themes',
+        text: 'คืนค่าครบ 8 ธีมสไตล์ SillyCore (Slate, Sapphire, Gold, Emerald, Midnight, Pastel, Lavender, Mint) พร้อมปุ่มแตะเลือกสีใน Settings',
+      },
+      {
+        category: 'Root GitHub Install',
+        text: 'เพิ่มไฟล์สะพาน manifest.json / index.js / style.css ที่ชั้นนอกสุดของ Repo เพื่อให้ SillyTavern ติดตั้งจาก GitHub URL ได้ทันที',
+      },
+    ],
+  },
   {
     version: '0.1.0',
     date: '2026-12-25',

@@ -133,12 +133,14 @@ export const SAMPLE_PIGGYBACK_REPLY = `เสียงเม็ดฝนกร�
 </sillycore_sync>`;
 
 export const THEME_OPTIONS = [
-  { id: 'midnight-slate', label: 'Midnight Slate', mode: 'Dark' },
-  { id: 'warm-paper', label: 'Warm Paper', mode: 'Light' },
-  { id: 'obsidian-gold', label: 'Obsidian Gold', mode: 'Dark' },
-  { id: 'midnight-indigo', label: 'Midnight Indigo', mode: 'Dark' },
-  { id: 'forest-moss', label: 'Forest Moss', mode: 'Dark' },
-  { id: 'rose-dusk', label: 'Rose Dusk', mode: 'Dark' },
+  { id: 'slate', label: 'Slate', mode: 'Dark' },
+  { id: 'sapphire', label: 'Sapphire', mode: 'Dark' },
+  { id: 'gold', label: 'Gold', mode: 'Dark' },
+  { id: 'emerald', label: 'Emerald', mode: 'Dark' },
+  { id: 'midnight', label: 'Midnight', mode: 'Dark' },
+  { id: 'pastel', label: 'Pastel', mode: 'Light' },
+  { id: 'lavender', label: 'Lavender', mode: 'Light' },
+  { id: 'mint', label: 'Mint', mode: 'Light' },
 ] as const;
 
 export const SAMPLE_LEGACY_TH_EXPORT = {

@@ -4,6 +4,16 @@
 
 ---
 
+## [v0.1.1] — 2026-12-25 (Phase 1.1: Frosted-Glass App Launcher & Mobile UI Overhaul)
+
+### Changed & Improved
+- **App Launcher UI:** เปลี่ยน UI Extension จากแถบข้างเป็นหน้าต่างกระจกฝ้า App Icon Grid (3 คอลัมน์บนมือถือ / 4 คอลัมน์บนเดสก์ท็อป) ให้ความรู้สึกคุ้นเคยและพรีเมียมกว่าสคริปต์ต้นฉบับ
+- **Mobile-First Android Layout:** ปรับเป็น Bottom-Sheet (`92dvh`), หัวข้อแถวเดียว `54px`, แถบแจ้งเตือนเวอร์ชันบาง 1 บรรทัด และ iOS-style Toggle Switches (`44x24px`)
+- **8 Signature Themes:** รองรับครบ 8 ธีม (`slate`, `sapphire`, `gold`, `emerald`, `midnight`, `pastel`, `lavender`, `mint`) พร้อมตัวเลือกสีใน Settings
+- **Root Install Bridge:** เพิ่ม `manifest.json`, `index.js`, `style.css` ที่ root ของ Repository + ปรับ `lorebook.js` ให้รองรับการติดตั้งตรงจาก GitHub URL
+
+---
+
 ## [v0.1.0] — 2026-12-25 (Phase 1: Core Foundation & UI Shell)
 
 ### Added

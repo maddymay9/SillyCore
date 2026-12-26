@@ -38,7 +38,7 @@ export function createDefaultGlobalSettings() {
   return {
     schemaVersion: 1,
     lastSeenVersion: '',
-    theme: 'midnight-slate',
+    theme: 'slate',
     language: 'th',
     storageMode: 'indexeddb',
     showQuickBar: true,

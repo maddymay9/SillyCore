@@ -1,6 +1,5 @@
 /**
- * SillyCore — In-Extension "What's New" Update Banner & Changelog Modal
- * Automatically alerts the user whenever manifest/changelog version advances.
+ * SillyCore — Compact Update Strip and Changelog Dialog
  */
 
 import {
@@ -14,84 +13,92 @@ import {
 } from '../core/changelog.js';
 import { storage } from '../core/storage.js';
 
-function escapeHtml(str = '') {
-  return String(str)
+function esc(value = '') {
+  return String(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
 
-export function renderUpdateBannerHtml(settings) {
+export function renderUpdateStripHtml(settings) {
   if (!hasUnseenUpdate(settings?.lastSeenVersion)) return '';
   const latest = getLatestRelease();
-  return `
-    <div class="sc-update-banner" id="sc-update-banner">
-      <div>
-        <strong>อัปเดตใหม่ v${escapeHtml(APP_VERSION)}</strong>
-        <span style="opacity:0.7"> · ${escapeHtml(RELEASE_DATE_TH)} · ${escapeHtml(latest.title)}</span>
-      </div>
-      <div style="display:flex;gap:8px;flex-shrink:0">
-        <button class="sc-btn sc-btn-primary" data-sc-action="open-whats-new">ดูรายละเอียดอัปเดต</button>
-        <button class="sc-btn" data-sc-action="dismiss-whats-new">รับทราบแล้ว</button>
-      </div>
-    </div>
-  `;
+  return [
+    '<div class="sc-update-strip" id="sc-update-strip">',
+    '  <button type="button" class="sc-update-strip-btn" data-sc-action="open-whats-new">',
+    `    <strong style="color:var(--sc-accent)">ใหม่ v${esc(APP_VERSION)}</strong>`,
+    `    <span style="color:var(--sc-text-muted)"> · ${esc(latest.title)}</span>`,
+    '  </button>',
+    '  <button type="button" class="sc-update-strip-dismiss" data-sc-action="dismiss-whats-new" aria-label="ปิดแถบแจ้งเตือน">&times;</button>',
+    '</div>',
+  ].join('\n');
 }
 
-export function openWhatsNewModal(theme = 'midnight-slate') {
-  const existing = document.getElementById('sc-whats-new-dialog');
-  if (existing) existing.remove();
+export function openWhatsNewModal(theme = 'slate') {
+  const prev = document.getElementById('sc-whats-new-dialog');
+  if (prev) prev.remove();
 
   const stats = getRoadmapStats();
   const dialog = document.createElement('dialog');
   dialog.id = 'sc-whats-new-dialog';
   dialog.className = 'sc-dialog sc-root';
   dialog.setAttribute('data-sc-theme', theme);
-  dialog.style.maxWidth = '720px';
-  dialog.style.height = 'auto';
-  dialog.style.maxHeight = '85vh';
 
-  const releasesHtml = CHANGELOG_ENTRIES.map(rel => `
-    <div class="sc-section" style="margin-bottom:14px">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px">
-        <h3 style="margin:0;font-size:15px">v${escapeHtml(rel.version)} — ${escapeHtml(rel.title)}</h3>
-        <span class="sc-mono" style="font-size:12px;color:var(--sc-text-muted)">${escapeHtml(rel.dateThai)} (${escapeHtml(rel.date)})</span>
+  const releasesHtml = CHANGELOG_ENTRIES.map((rel) => {
+    const items = rel.highlights
+      .map(
+        (h) =>
+          `<div><strong style="color:var(--sc-accent)">${esc(h.category)}:</strong> <span style="color:var(--sc-text-muted)">${esc(h.text)}</span></div>`
+      )
+      .join('');
+    return `
+      <div class="sc-card">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+          <h3 class="sc-card-title">v${esc(rel.version)} — ${esc(rel.title)}</h3>
+          <span class="sc-mono" style="font-size:11.5px;color:var(--sc-text-muted)">${esc(rel.dateThai)}</span>
+        </div>
+        <p class="sc-card-desc">${esc(rel.summary)}</p>
+        <div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.5">${items}</div>
       </div>
-      <p style="margin:0 0 12px;font-size:13.5px;color:var(--sc-text-muted);line-height:1.55">${escapeHtml(rel.summary)}</p>
-      <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.5">
-        ${rel.highlights.map(h => `<li><strong>${escapeHtml(h.category)}:</strong> ${escapeHtml(h.text)}</li>`).join('')}
-      </ul>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 
-  const roadmapHtml = ROADMAP_PHASES.map(phase => `
-    <div style="padding:10px 0;border-top:1px solid var(--sc-border)">
-      <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:6px">
-        <span>${escapeHtml(phase.title)}</span>
-        <span class="sc-mono" style="color:var(--sc-text-muted)">${escapeHtml(phase.version)}${phase.updatedAt ? ` · ${escapeHtml(phase.updatedAt)}` : ''}</span>
+  const roadmapHtml = ROADMAP_PHASES.map((phase) => {
+    const tasks = phase.tasks
+      .map(
+        (t) =>
+          `<div style="${t.done ? 'color:var(--sc-text)' : ''}">${t.done ? '✓' : '○'} ${esc(t.label)}</div>`
+      )
+      .join('');
+    return `
+      <div style="padding:10px 0;border-top:1px solid var(--sc-border)">
+        <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:700;margin-bottom:6px">
+          <span>${esc(phase.title)}</span>
+          <span class="sc-mono" style="color:var(--sc-text-muted)">${esc(phase.version)}</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--sc-text-muted)">${tasks}</div>
       </div>
-      <div style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--sc-text-muted)">
-        ${phase.tasks.map(t => `<div>${t.done ? '✓' : '○'} ${escapeHtml(t.label)}</div>`).join('')}
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 
   dialog.innerHTML = `
-    <div style="display:flex;flex-direction:column;max-height:85vh">
-      <div class="sc-topbar">
-        <div>
-          <div style="font-weight:700;font-size:16px">ประวัติเวอร์ชันและแผนพัฒนา SillyCore</div>
-          <div style="font-size:12.5px;color:var(--sc-text-muted)">
-            เวอร์ชันปัจจุบัน <span class="sc-mono">v${escapeHtml(APP_VERSION)}</span> · อัปเดต ${escapeHtml(RELEASE_DATE_TH)} · ความคืบหน้ารวม ${stats.completed}/${stats.total} งาน (${stats.percent}%)
-          </div>
+    <div class="sc-modal">
+      <div class="sc-head">
+        <div class="sc-head-left">
+          <span class="sc-head-title">อัปเดตเวอร์ชัน v${esc(APP_VERSION)}</span>
         </div>
-        <button class="sc-btn sc-btn-primary" id="sc-wn-close">รับทราบและปิด</button>
+        <div class="sc-head-right">
+          <button type="button" class="sc-btn sc-btn-primary" style="min-height:34px;padding:0 12px;font-size:12px" id="sc-wn-close">รับทราบแล้ว</button>
+        </div>
       </div>
-      <div class="sc-content" style="gap:12px">
+      <div class="sc-body">
+        <div style="font-size:12px;color:var(--sc-text-muted)">
+          อัปเดตล่าสุด ${esc(RELEASE_DATE_TH)} · ความคืบหน้ารวม <span class="sc-mono">${stats.completed}/${stats.total} (${stats.percent}%)</span>
+        </div>
         ${releasesHtml}
-        <div class="sc-section">
-          <h4 style="margin:0 0 8px;font-size:14px">ความคืบหน้า Roadmap (Phase 1 – Phase 4)</h4>
+        <div class="sc-card">
+          <h4 class="sc-card-title">Roadmap Checklist (Phase 1 – Phase 4)</h4>
           ${roadmapHtml}
         </div>
       </div>
@@ -103,12 +110,15 @@ export function openWhatsNewModal(theme = 'midnight-slate') {
 
   const closeAndAck = () => {
     storage.markVersionSeen(APP_VERSION);
-    const banner = document.getElementById('sc-update-banner');
-    if (banner) banner.remove();
+    const strip = document.getElementById('sc-update-strip');
+    if (strip) strip.remove();
     dialog.close();
     dialog.remove();
   };
 
   dialog.querySelector('#sc-wn-close')?.addEventListener('click', closeAndAck);
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) closeAndAck();
+  });
   dialog.addEventListener('cancel', closeAndAck);
 }

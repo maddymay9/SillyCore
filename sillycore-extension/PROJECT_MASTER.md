@@ -10,9 +10,9 @@
 | รายการ | รายละเอียด |
 | :--- | :--- |
 | **ชื่อโปรเจกต์** | SillyCore (Native SillyTavern Third-Party Extension) |
-| **เวอร์ชันปัจจุบัน** | `v0.1.0` |
+| **เวอร์ชันปัจจุบัน** | `v0.1.1` |
 | **อัปเดตล่าสุด** | `2026-12-25` (25 ธันวาคม 2026) |
-| **สถานะปัจจุบัน** | **Phase 1 เสร็จสมบูรณ์** — Core Foundation, Storage Adapter, Dual-Lane/Piggyback Engine, Local Thai Memory Recall, Native World Info Bridge, Module Control Center, In-App Update Notifier & UI Shell |
+| **สถานะปัจจุบัน** | **Phase 1.1 เสร็จสมบูรณ์** — Core Foundation + ยกเครื่อง UI เป็น Frosted-Glass App Launcher (Mobile-First) + 8 ธีมต้นฉบับ + รองรับติดตั้งจาก Root GitHub URL |
 | **เทคโนโลยี** | Vanilla JavaScript (ES Modules, Zero Build Step) + Modular CSS (รองรับติดตั้งผ่าน GitHub URL ใน SillyTavern + `auto_update: true`) |
 | **ต้นกำเนิด** | แปลงและยกระดับจาก Tavern Helper Script `SillyCore (CSS PLUS) 14 + Prose update v8` สู่ Native SillyTavern Extension เต็มรูปแบบ |
 

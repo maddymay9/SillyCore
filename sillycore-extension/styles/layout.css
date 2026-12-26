@@ -1,136 +1,414 @@
-/* SillyCore — Extension Shell, Control Center, Modal & Responsive Drawer Layout */
+/* SillyCore — Frosted-Glass App-Launcher Modal (Mobile-First + Desktop Polish) */
 
 dialog.sc-dialog {
-  width: min(1160px, 95vw);
-  height: min(820px, 90vh);
-  padding: 0;
-  border: 1px solid var(--sc-border);
-  border-radius: var(--sc-radius-lg);
-  background: var(--sc-bg);
-  color: var(--sc-text);
-  font-family: var(--sc-font-sans);
-  overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  margin: 0 !important;
+  padding: 16px !important;
+  border: none !important;
+  background: transparent !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  font-family: var(--sc-font-sans) !important;
+  color: var(--sc-text) !important;
+  z-index: 2147483600 !important;
+}
+
+dialog.sc-dialog[open] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
 }
 
 dialog.sc-dialog::backdrop {
-  background: rgba(5, 8, 15, 0.65);
-  backdrop-filter: blur(4px);
+  background: rgba(5, 8, 16, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
-.sc-shell {
-  display: grid;
-  grid-template-columns: 248px 1fr;
-  height: 100%;
-  background: var(--sc-bg);
-  color: var(--sc-text);
-}
-
-.sc-sidebar {
+.sc-modal {
+  width: 100%;
+  max-width: 660px;
+  max-height: min(86vh, 820px);
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--sc-border);
-  background: var(--sc-surface);
-  overflow-y: auto;
-  padding: 16px 12px;
-  gap: 16px;
+  background: var(--sc-glass);
+  color: var(--sc-text);
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-xl);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
-.sc-brand {
+.sc-modal * {
+  box-sizing: border-box;
+}
+
+/* ── Top Modal Header (Compact 54px, Single-Row) ── */
+.sc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 54px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--sc-border);
+  background: var(--sc-card);
+  flex-shrink: 0;
+}
+
+.sc-head-left {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 8px;
+  min-width: 0;
 }
 
-.sc-brand-name {
+.sc-head-title {
+  font-size: 15.5px;
   font-weight: 700;
-  font-size: 16px;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.sc-nav-group-title {
-  font-size: 12px;
-  font-weight: 600;
+.sc-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sc-icon-btn {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-card);
+  color: var(--sc-text);
+  cursor: pointer;
+  padding: 0;
+  transition: background var(--sc-t), transform var(--sc-t);
+}
+
+.sc-icon-btn:hover {
+  background: var(--sc-surface-alt);
+}
+
+.sc-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.sc-ver-btn {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-card);
   color: var(--sc-text-muted);
-  padding: 4px 10px;
-  margin-bottom: 4px;
+  font-family: var(--sc-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background var(--sc-t), color var(--sc-t);
 }
 
-.sc-nav-btn {
-  width: 100%;
+.sc-ver-btn.has-update {
+  border-color: var(--sc-accent);
+  color: var(--sc-accent);
+}
+
+/* ── Slim Single-Line Unseen Update Strip (Never Cramped) ── */
+.sc-update-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 10px;
-  border-radius: var(--sc-radius-sm);
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--sc-border);
+  background: var(--sc-surface-alt);
+  font-size: 12.5px;
+  flex-shrink: 0;
+}
+
+.sc-update-strip-btn {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: var(--sc-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sc-update-strip-dismiss {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   border: none;
   background: transparent;
-  color: var(--sc-text);
-  font-size: 13.5px;
-  font-family: inherit;
+  color: var(--sc-text-muted);
   cursor: pointer;
-  transition: background var(--sc-transition), color var(--sc-transition);
-  text-align: left;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.sc-nav-btn:hover {
-  background: var(--sc-surface-alt);
-}
-
-.sc-nav-btn[aria-current="page"] {
-  background: var(--sc-surface-alt);
-  color: var(--sc-accent);
-  font-weight: 600;
-}
-
-.sc-nav-btn.is-off {
-  opacity: 0.55;
-}
-
-.sc-main {
+/* ── Scrollable Modal Body ── */
+.sc-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
+  gap: 16px;
 }
 
-.sc-topbar {
+/* ── Home Summary Row ── */
+.sc-home-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--sc-border);
-  background: var(--sc-surface);
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sc-text-muted);
+  padding: 2px 4px;
 }
 
-.sc-update-banner {
+/* ── Iconic SillyCore App Launcher Grid ── */
+.sc-app-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 10px;
+}
+
+.sc-app-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 4px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--sc-text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform var(--sc-t), background var(--sc-t);
+  min-width: 0;
+}
+
+.sc-app-tile:hover {
+  background: var(--sc-card);
+}
+
+.sc-app-tile:active {
+  transform: scale(0.94);
+}
+
+.sc-app-tile.is-off .sc-app-glyph {
+  opacity: 0.42;
+  filter: grayscale(0.45);
+}
+
+.sc-app-glyph {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: opacity var(--sc-t), filter var(--sc-t), transform var(--sc-t);
+  position: relative;
+}
+
+.sc-app-glyph svg {
+  width: 24px;
+  height: 24px;
+}
+
+.sc-app-label {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.sc-app-sub {
+  font-size: 10.5px;
+  color: var(--sc-text-muted);
+  font-family: var(--sc-font-mono);
+  line-height: 1;
+}
+
+/* ── Glass Cards & Rows ── */
+.sc-card {
+  background: var(--sc-card);
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sc-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sc-text);
+}
+
+.sc-card-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--sc-text-muted);
+  line-height: 1.5;
+}
+
+.sc-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--sc-border);
-  background: var(--sc-surface-alt);
-  font-size: 13px;
+  padding: 10px 0;
+  border-top: 1px solid var(--sc-border);
 }
 
-.sc-content {
+.sc-row:first-of-type {
+  border-top: none;
+  padding-top: 2px;
+}
+
+.sc-row-info {
+  min-width: 0;
   flex: 1;
-  overflow-y: auto;
-  padding: 20px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
 }
 
-.sc-section {
+.sc-row-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--sc-text);
+}
+
+.sc-row-sub {
+  font-size: 11.5px;
+  color: var(--sc-text-muted);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+/* ── iOS-Style Switch Toggle (44×24px Touch Friendly) ── */
+.sc-switch {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.sc-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.sc-switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--sc-surface-alt);
   border: 1px solid var(--sc-border);
-  border-radius: var(--sc-radius-md);
-  background: var(--sc-surface);
-  padding: 18px 20px;
+  transition: background var(--sc-t), border-color var(--sc-t);
+}
+
+.sc-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--sc-text);
+  transition: transform var(--sc-t), background var(--sc-t);
+}
+
+.sc-switch input:checked + .sc-switch-track {
+  background: var(--sc-accent);
+  border-color: var(--sc-accent);
+}
+
+.sc-switch input:checked + .sc-switch-track::after {
+  transform: translateX(20px);
+  background: var(--sc-accent-fg);
+}
+
+/* ── Form Controls & Buttons ── */
+.sc-input,
+.sc-select,
+.sc-textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--sc-radius-sm);
+  border: 1px solid var(--sc-border);
+  background: var(--sc-input-bg);
+  color: var(--sc-text);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.sc-select-compact {
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-input-bg);
+  color: var(--sc-text);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.sc-textarea {
+  min-height: 96px;
+  resize: vertical;
+  font-family: var(--sc-font-mono);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .sc-btn {
@@ -138,24 +416,62 @@ dialog.sc-dialog::backdrop {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-height: 38px;
   padding: 8px 14px;
-  border-radius: var(--sc-radius-sm);
+  border-radius: 10px;
   border: 1px solid var(--sc-border);
   background: var(--sc-surface-alt);
   color: var(--sc-text);
-  font-size: 13px;
-  font-weight: 500;
   font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform var(--sc-transition), background var(--sc-transition);
+  transition: transform var(--sc-t), opacity var(--sc-t);
+}
+
+.sc-btn:active {
+  transform: scale(0.97);
 }
 
 .sc-btn-primary {
   background: var(--sc-accent);
   color: var(--sc-accent-fg);
   border-color: transparent;
+}
+
+.sc-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sc-theme-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-card);
+  color: var(--sc-text);
+  font-family: inherit;
+  font-size: 11.5px;
   font-weight: 600;
+  cursor: pointer;
+}
+
+.sc-theme-chip.is-active {
+  border-color: var(--sc-accent);
+  background: var(--sc-surface-alt);
+}
+
+.sc-theme-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
 }
 
 .sc-mono {
@@ -163,34 +479,44 @@ dialog.sc-dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
-.sc-quickbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  margin-bottom: 6px;
+.sc-pre {
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
   border: 1px solid var(--sc-border);
-  border-radius: var(--sc-radius-sm);
-  background: var(--sc-surface);
-  font-size: 12.5px;
+  background: var(--sc-input-bg);
+  font-family: var(--sc-font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
   overflow-x: auto;
+  color: var(--sc-text-muted);
 }
 
-@media (max-width: 768px) {
+/* ── Mobile Ergonomics (<= 600px: Full-Height Bottom Sheet Feel, Zero Wasted Header Space) ── */
+@media (max-width: 600px) {
   dialog.sc-dialog {
-    width: 100vw;
-    height: 94vh;
-    border-radius: var(--sc-radius-lg) var(--sc-radius-lg) 0 0;
-    margin-bottom: 0;
+    padding: 0 !important;
   }
-  .sc-shell {
-    grid-template-columns: 1fr;
+  dialog.sc-dialog[open] {
+    align-items: flex-end !important;
   }
-  .sc-sidebar {
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: none;
-    border-bottom: 1px solid var(--sc-border);
-    padding: 10px;
+  .sc-modal {
+    max-width: 100%;
+    height: 92dvh;
+    max-height: 92dvh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: none;
+  }
+  .sc-app-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .sc-theme-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .sc-body {
+    padding: 14px;
   }
 }
