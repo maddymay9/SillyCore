@@ -1,0 +1,15 @@
+/* SillyCore — Design Tokens (Typography, Spacing, Radius, Motion) */
+:root {
+  --sc-font-sans: "Plus Jakarta Sans", "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+  --sc-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --sc-radius-lg: 14px;
+  --sc-radius-md: 10px;
+  --sc-radius-sm: 6px;
+  --sc-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --sc-transition: 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Streaming stealth rule: hides <sillycore_sync> inside ST chat bubbles before strip completes */
+.mes_text sillycore_sync {
+  display: none !important;
+}

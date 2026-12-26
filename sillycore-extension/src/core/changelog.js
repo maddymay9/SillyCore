@@ -1,0 +1,146 @@
+/**
+ * SillyCore — Version, Release Notes & Living Roadmap Registry
+ * Single source of truth for the in-extension "What's New" notifier.
+ * Always update this file alongside manifest.json, PROJECT_MASTER.md, and CHANGELOG.md.
+ */
+
+export const APP_VERSION = '0.1.0';
+export const RELEASE_DATE = '2026-12-25';
+export const RELEASE_DATE_TH = '25 ธันวาคม 2026';
+export const CURRENT_PHASE = 'Phase 1 — Core Foundation & UI Shell';
+
+export const CHANGELOG_ENTRIES = [
+  {
+    version: '0.1.0',
+    date: '2026-12-25',
+    dateThai: '25 ธ.ค. 2026',
+    phase: 'Phase 1',
+    title: 'วางโครงสร้าง Native Extension, Dual-Lane/Piggyback & ระบบค้นความจำภาษาไทย',
+    summary:
+      'แปลงจาก Tavern Helper Script สู่ SillyTavern Third-Party Extension แท้ (Vanilla ES Modules) พร้อมศูนย์ควบคุม 10 โมดูล, ระบบแจ้งเตือนอัปเดตในตัว และเอนจินลดอาการหน่วงของ ST',
+    highlights: [
+      {
+        category: 'Control Center',
+        text: 'เพิ่ม Master Switch เปิด-ปิดจริงครบทั้ง 10 โมดูล (ปิด = 0 tokens / 0 listeners) พร้อมเลือกโหมด Piggyback, แยกเลน หรือ Manual แยกต่อโมดูล',
+      },
+      {
+        category: 'AI Cost Engine',
+        text: 'สร้างระบบ Dual-Lane (แยก Connection Profile โมเดลถูก) + Single-Pass Piggyback (<sillycore_sync>) พร้อมซ่อนตอน streaming และ Swipe-Safe Snapshot',
+      },
+      {
+        category: 'Thai Memory Recall',
+        text: 'สร้างเอนจินค้นความจำภาษาไทยแบบไม่เสียค่า API (Intl.Segmenter + BM25 + Anchors) ค้นข้อความที่ถูก /hide ไปแล้วกลับมาอ้างอิงได้',
+      },
+      {
+        category: 'Performance Storage',
+        text: 'สร้าง Storage Adapter สลับได้ 3 โหมด (IndexedDB ค่าเริ่มต้นลื่นสุด, Hybrid, ST Server File Sync) + คัดลอกความจำเวลาแตก Branch Chat',
+      },
+      {
+        category: 'Native Bridges & Migration',
+        text: 'เชื่อม Native world-info.js ของ ST โดยตรง, สร้าง Injection Inspector นับ Token จริง และตัวนำเข้าเซฟเก่า Tavern Helper ที่ล้าง API Key หลุดให้อัตโนมัติ',
+      },
+      {
+        category: 'Docs & Updater',
+        text: 'สร้างเอกสารกลาง PROJECT_MASTER.md พร้อมตัวแจ้งเตือนอัปเดตเวอร์ชันในตัว Extension เพื่อให้รู้เสมอว่าเวอร์ชันนี้ทำอะไรไปแล้วบ้าง',
+      },
+    ],
+  },
+];
+
+export const ROADMAP_PHASES = [
+  {
+    id: 'phase-1',
+    version: 'v0.1.0',
+    title: 'Phase 1: Core Foundation, Engine & UI Shell',
+    status: 'done',
+    updatedAt: '2026-12-25',
+    tasks: [
+      { id: 'p1-repo', label: 'โครงสร้าง GitHub Repo (Vanilla ES Modules) + manifest.json + โลโก้ SVG', done: true },
+      { id: 'p1-docs', label: 'เอกสารกลาง PROJECT_MASTER.md + CHANGELOG.md + ระบบแจ้งเตือน What\'s New ในตัว', done: true },
+      { id: 'p1-registry', label: 'Module Control Center + สวิตช์เปิด-ปิดจริงครบ 10 โมดูล (Zero Overhead)', done: true },
+      { id: 'p1-storage', label: 'Storage Adapter 3 โหมด (IndexedDB / Hybrid / ST Server File) + Branch Clone', done: true },
+      { id: 'p1-api', label: 'Dual-Lane AI Engine (Connection Profiles / Direct API / Native ST) + Piggyback Sync', done: true },
+      { id: 'p1-memory', label: 'Zero-Cost Local Thai Memory Recall (Intl.Segmenter + BM25 + Structured Anchors)', done: true },
+      { id: 'p1-native', label: 'Native World Info Bridge + Unified Injection Inspector + Legacy Importer', done: true },
+      { id: 'p1-ui', label: 'Design System 6 ธีม + UI Shell รองรับคอม/มือถือ + Lazy Render', done: true },
+    ],
+  },
+  {
+    id: 'phase-2',
+    version: 'v0.2.0',
+    title: 'Phase 2: Writing & Scene Suite',
+    status: 'planned',
+    updatedAt: null,
+    tasks: [
+      { id: 'p2-reply', label: 'Reply Studio (Wheel v2): ดึง Persona + สำนวนผู้เล่น + ส่งข้อความล่าสุดเต็ม 100%', done: false },
+      { id: 'p2-director', label: 'Director v2: เชื่อมปมเรื่อง/นัดหมาย + Time Skip Auto-Hook + Beat Queue', done: false },
+      { id: 'p2-enhance', label: 'Enhance v2: Scene Mode Presets 1-Click + CoT <think> Safety Guard', done: false },
+      { id: 'p2-npc', label: 'NPC Forge v2: One-Click Ecosystem Publish (Lorebook / Relations / World / Phone)', done: false },
+      { id: 'p2-hud', label: 'Quick-Bar Mini HUD ข้างช่องพิมพ์แชทของ ST', done: false },
+    ],
+  },
+  {
+    id: 'phase-3',
+    version: 'v0.3.0',
+    title: 'Phase 3: Stateful Core Systems',
+    status: 'planned',
+    updatedAt: null,
+    tasks: [
+      { id: 'p3-relations', label: 'Relations v3: Delta Guard + Reason Log + Behavioral Cues + Piggyback Sync', done: false },
+      { id: 'p3-world', label: 'World State v3: แยก Live Scene State กับ Persistent World KB + Piggyback Sync', done: false },
+      { id: 'p3-prose', label: 'Prose v2: Local Thai Heat Detector ฟรี + Top-N Cap + Rewriter Diff View', done: false },
+    ],
+  },
+  {
+    id: 'phase-4',
+    version: 'v1.0.0',
+    title: 'Phase 4: Timeline v3 Full UI, Phone 6-App Suite & Release',
+    status: 'planned',
+    updatedAt: null,
+    tasks: [
+      { id: 'p4-timeline', label: 'Timeline v3 Full UI: Vertical Timeline + Arc Rollup + Safe Rolling Hide (/hide)', done: false },
+      { id: 'p4-phone', label: 'Phone v2 (6 แอป): Unified Story Clock + Smart Unread Injection + Cross-Sync', done: false },
+      { id: 'p4-release', label: 'ทดสอบติดตั้งจริงผ่าน GitHub URL บน ST (Desktop + Mobile) & Migrate เซฟเดิม', done: false },
+    ],
+  },
+];
+
+/**
+ * Compare semantic versions (a > b => 1, a === b => 0, a < b => -1)
+ */
+export function compareVersions(a = '0.0.0', b = '0.0.0') {
+  const pa = String(a).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const na = pa[i] || 0;
+    const nb = pb[i] || 0;
+    if (na > nb) return 1;
+    if (na < nb) return -1;
+  }
+  return 0;
+}
+
+export function hasUnseenUpdate(lastSeenVersion) {
+  if (!lastSeenVersion) return true;
+  return compareVersions(APP_VERSION, lastSeenVersion) > 0;
+}
+
+export function getLatestRelease() {
+  return CHANGELOG_ENTRIES[0];
+}
+
+export function getRoadmapStats() {
+  let total = 0;
+  let completed = 0;
+  for (const phase of ROADMAP_PHASES) {
+    for (const task of phase.tasks) {
+      total += 1;
+      if (task.done) completed += 1;
+    }
+  }
+  return {
+    total,
+    completed,
+    percent: total > 0 ? Math.round((completed / total) * 100) : 0,
+  };
+}

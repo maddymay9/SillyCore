@@ -1,0 +1,13 @@
+{
+  "display_name": "SillyCore",
+  "loading_order": 50,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "SillyCore Contributors",
+  "version": "0.1.0",
+  "homePage": "https://github.com/your-username/sillycore-extension",
+  "auto_update": true,
+  "minimum_client_version": "1.12.0"
+}

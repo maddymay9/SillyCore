@@ -1,0 +1,48 @@
+@import "tailwindcss";
+@import "../sillycore-extension/styles/tokens.css";
+@import "../sillycore-extension/styles/themes.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    font-family: "Plus Jakarta Sans", "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    background: var(--sc-bg, #0c1017);
+    color: var(--sc-text, #eef2f7);
+  }
+}
+
+.font-mono-tabular {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-surface {
+  background: var(--sc-surface);
+  border: 1px solid var(--sc-border);
+}
+
+.sc-surface-alt {
+  background: var(--sc-surface-alt);
+  border: 1px solid var(--sc-border);
+}
+
+.sc-text-muted {
+  color: var(--sc-text-muted);
+}
+
+.sc-accent-bg {
+  background: var(--sc-accent);
+  color: var(--sc-accent-fg);
+}
+
+.sc-accent-text {
+  color: var(--sc-accent);
+}
+
+.sc-hairline {
+  border-color: var(--sc-border);
+}

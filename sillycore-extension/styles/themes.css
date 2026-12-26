@@ -1,0 +1,86 @@
+/* SillyCore — 6 Curated Themes (60-30-10 discipline, WCAG AA contrast) */
+
+[data-sc-theme="midnight-slate"],
+.sc-root {
+  --sc-bg: #0c1017;
+  --sc-surface: #131924;
+  --sc-surface-alt: #192130;
+  --sc-border: rgba(148, 163, 184, 0.16);
+  --sc-text: #eef2f7;
+  --sc-text-muted: #94a3b8;
+  --sc-accent: #38bdf8;
+  --sc-accent-fg: #081019;
+  --sc-ok: #22c55e;
+  --sc-warn: #f59e0b;
+  --sc-danger: #ef4444;
+}
+
+[data-sc-theme="warm-paper"] {
+  --sc-bg: #f6f5f2;
+  --sc-surface: #ffffff;
+  --sc-surface-alt: #efede8;
+  --sc-border: rgba(15, 23, 42, 0.1);
+  --sc-text: #16181d;
+  --sc-text-muted: #5a6370;
+  --sc-accent: #0f766e;
+  --sc-accent-fg: #ffffff;
+  --sc-ok: #15803d;
+  --sc-warn: #b45309;
+  --sc-danger: #dc2626;
+}
+
+[data-sc-theme="obsidian-gold"] {
+  --sc-bg: #0d0c0a;
+  --sc-surface: #161411;
+  --sc-surface-alt: #1f1c17;
+  --sc-border: rgba(212, 175, 55, 0.18);
+  --sc-text: #f5f1e8;
+  --sc-text-muted: #a89f8d;
+  --sc-accent: #d4a843;
+  --sc-accent-fg: #14110b;
+  --sc-ok: #22c55e;
+  --sc-warn: #eab308;
+  --sc-danger: #ef4444;
+}
+
+[data-sc-theme="midnight-indigo"] {
+  --sc-bg: #0d0f1a;
+  --sc-surface: #151829;
+  --sc-surface-alt: #1c2138;
+  --sc-border: rgba(129, 140, 248, 0.18);
+  --sc-text: #eef0ff;
+  --sc-text-muted: #9aa2c4;
+  --sc-accent: #818cf8;
+  --sc-accent-fg: #0c0e1c;
+  --sc-ok: #34d399;
+  --sc-warn: #fbbf24;
+  --sc-danger: #f87171;
+}
+
+[data-sc-theme="forest-moss"] {
+  --sc-bg: #0c1310;
+  --sc-surface: #131e19;
+  --sc-surface-alt: #192821;
+  --sc-border: rgba(134, 239, 172, 0.14);
+  --sc-text: #ebf5ef;
+  --sc-text-muted: #8fa99b;
+  --sc-accent: #4ade80;
+  --sc-accent-fg: #07140d;
+  --sc-ok: #4ade80;
+  --sc-warn: #fbbf24;
+  --sc-danger: #f87171;
+}
+
+[data-sc-theme="rose-dusk"] {
+  --sc-bg: #140e12;
+  --sc-surface: #1d151b;
+  --sc-surface-alt: #271c24;
+  --sc-border: rgba(244, 114, 182, 0.16);
+  --sc-text: #f9edf4;
+  --sc-text-muted: #b597a8;
+  --sc-accent: #f472b6;
+  --sc-accent-fg: #1a0b13;
+  --sc-ok: #34d399;
+  --sc-warn: #fbbf24;
+  --sc-danger: #fb7185;
+}

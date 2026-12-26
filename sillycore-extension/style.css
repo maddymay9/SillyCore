@@ -1,0 +1,4 @@
+/* SillyCore — Root Stylesheet loaded by SillyTavern manifest.json */
+@import "./styles/tokens.css";
+@import "./styles/themes.css";
+@import "./styles/layout.css";

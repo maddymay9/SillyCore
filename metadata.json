@@ -1,0 +1,6 @@
+{
+  "name": "SillyCore Extension Workbench",
+  "description": "Native SillyTavern third-party extension (Vanilla JS ES Modules) with Dual-Lane & Single-Pass Piggyback AI engine, Thai zero-cost BM25 memory recall, modular control center, and living project documentation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
