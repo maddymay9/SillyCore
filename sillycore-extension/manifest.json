@@ -5,9 +5,9 @@
   "optional": [],
   "js": "index.js",
   "css": "style.css",
-  "author": "SillyCore Contributors",
+  "author": "maddymay9",
   "version": "0.1.0",
-  "homePage": "https://github.com/your-username/sillycore-extension",
+  "homePage": "https://github.com/maddymay9/SillyCore",
   "auto_update": true,
   "minimum_client_version": "1.12.0"
 }

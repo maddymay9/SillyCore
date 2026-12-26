@@ -1,0 +1,13 @@
+{
+  "display_name": "SillyCore",
+  "loading_order": 50,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "maddymay9",
+  "version": "0.1.0",
+  "homePage": "https://github.com/maddymay9/SillyCore",
+  "auto_update": true,
+  "minimum_client_version": "1.12.0"
+}

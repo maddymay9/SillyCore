@@ -13,16 +13,21 @@ async function loadNativeWorldInfo() {
   if (_loadAttempted) return null;
   _loadAttempted = true;
 
-  // Inside SillyTavern, third-party extensions live at /scripts/extensions/third-party/<repo>/
-  // Core world-info.js lives at /scripts/world-info.js (4 levels up from src/core/)
   if (typeof window !== 'undefined' && window.SillyTavern?.getContext) {
-    try {
-      const path = '../../../../world-info.js';
-      _worldInfoModule = await import(/* @vite-ignore */ path);
-      return _worldInfoModule;
-    } catch (err) {
-      console.warn('[SillyCore Lorebook] Could not dynamically import native world-info.js:', err);
+    const candidates = [
+      '/scripts/world-info.js',
+      '../../../../../../world-info.js',
+      '../../../../world-info.js',
+    ];
+    for (const path of candidates) {
+      try {
+        _worldInfoModule = await import(/* @vite-ignore */ path);
+        if (_worldInfoModule) return _worldInfoModule;
+      } catch {
+        // Try next candidate path
+      }
     }
+    console.warn('[SillyCore Lorebook] Could not dynamically import native world-info.js');
   }
   return null;
 }
