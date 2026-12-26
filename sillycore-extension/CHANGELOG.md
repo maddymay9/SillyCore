@@ -4,6 +4,17 @@
 
 ---
 
+## [v0.2.0] — 2026-12-25 (Phase 2: Writing & Scene Suite + Quick-Bar Mini HUD)
+
+### Added
+- **Reply Studio (Wheel v2):** เอนจิน 4-Zone Persona-Locked ดึง Persona Description + แยกตัวอย่างสำนวนผู้เล่น 3–5 เทิร์น + ส่งข้อความล่าสุดของ AI เต็ม 100% (เลิกตัด 800 ตัวอักษร) พร้อมสร้าง 4 ตัวเลือกที่คงคาร์เดิม 100%, รองรับ Quick Guide และปุ่มใส่ช่องพิมพ์/ส่งทันที (`#send_textarea`)
+- **Director v2 + Beat Queue:** ดึงปมเรื่อง/คำสัญญาที่ค้างใน Timeline และ Live Scene มาคิดตัวเลือก, ระบบ **Time Skip Auto-Hook** อัปเดตปฏิทินกลาง + บันทึก Timeline + ส่งอีเวนต์ `director:timeskip` และ **Beat Queue** วางคิวเหตุการณ์ล่วงหน้านับถอยหลังเทิร์นอัตโนมัติ
+- **Enhance v2 + CoT Safety Guard:** 5 โหมดฉาก 1-Click (`Slow Burn`, `High Drama`, `Mystery`, `Action`, `Slice of Life`) พร้อมสวิตช์ **CoT `<think>` Safety Guard** ป้องกันแท็ก `<think_guide>` หลุดบนโมเดลทั่วไป และซิงก์กับ Master Switch อัตโนมัติ
+- **NPC Forge v2 (1-Click Ecosystem Publish):** ป้องกันชื่อซ้ำจากตัวละครเดิมอัตโนมัติ, แท็บ **Quick-Promote** ดึงตัวประกอบจาก Timeline มาขยายประวัติ และกดส่งเข้า `Relations + World KB + Timeline + Native Lorebook` พร้อมกันในปุ่มเดียว
+- **Quick-Bar Mini HUD:** แถบปุ่มลัด 1 แถวเหนือช่องพิมพ์แชทของ ST (`SC / Reply / Director / Enhance / NPC / Timeline`) เปิด-ปิดได้ใน Settings → Storage/API
+
+---
+
 ## [v0.1.2] — 2026-12-25 (Phase 1.2: Clean App-Launcher Home & Segmented Sub-Tabs)
 
 ### Improved

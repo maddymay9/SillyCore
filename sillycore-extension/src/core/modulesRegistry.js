@@ -88,8 +88,8 @@ export const MODULES = [
     defaultMode: 'manual',
     supportedModes: ['manual'],
     supportsPiggyback: false,
-    phase: 'Phase 2',
-    phaseReady: false,
+    phase: 'Phase 2 (Ready)',
+    phaseReady: true,
   },
   {
     id: 'director',
@@ -100,8 +100,8 @@ export const MODULES = [
     defaultMode: 'manual',
     supportedModes: ['manual'],
     supportsPiggyback: false,
-    phase: 'Phase 2',
-    phaseReady: false,
+    phase: 'Phase 2 (Ready)',
+    phaseReady: true,
   },
   {
     id: 'prose',
@@ -124,8 +124,8 @@ export const MODULES = [
     defaultMode: 'passive',
     supportedModes: ['passive'],
     supportsPiggyback: false,
-    phase: 'Phase 2',
-    phaseReady: false,
+    phase: 'Phase 2 (Ready)',
+    phaseReady: true,
   },
   {
     id: 'phone',
@@ -148,8 +148,8 @@ export const MODULES = [
     defaultMode: 'manual',
     supportedModes: ['manual'],
     supportsPiggyback: false,
-    phase: 'Phase 2',
-    phaseReady: false,
+    phase: 'Phase 2 (Ready)',
+    phaseReady: true,
   },
   {
     id: 'settings',

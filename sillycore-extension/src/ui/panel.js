@@ -1,6 +1,6 @@
 /**
- * SillyCore — Frosted-Glass App-Launcher Extension Panel (v0.1.2)
- * Smartphone-style App Grid Home + Segmented Sub-Tabs (zero endless vertical scrolling).
+ * SillyCore — Frosted-Glass App-Launcher Extension Panel (v0.2.0)
+ * Smartphone-style App Grid Home + Segmented Sub-Tabs + Phase 2 Writing & Scene Suite.
  */
 
 import {
@@ -18,6 +18,15 @@ import { getLorebookDiagnostics } from '../core/lorebook.js';
 import { listConnectionProfiles } from '../core/apiEngine.js';
 import { eventBus } from '../core/eventBus.js';
 import { renderUpdateStripHtml, openWhatsNewModal } from './whatsNewModal.js';
+import {
+  createPhase2State,
+  renderReplyStudioPane,
+  renderDirectorPane,
+  renderEnhancePane,
+  renderNpcForgePane,
+  handlePhase2Action,
+  handlePhase2Change,
+} from './phase2Panes.js';
 
 const DIALOG_ID = 'sillycore-main-dialog';
 
@@ -73,6 +82,7 @@ export class SillyCorePanel {
     this.showQuickSwitches = false;
     this.memoryQuery = '';
     this.dialog = null;
+    this.p2 = createPhase2State();
   }
 
   open(pane = 'home') {
@@ -169,6 +179,10 @@ export class SillyCorePanel {
     if (this.activePane === 'home') return this._renderHomePane(settings);
     if (this.activePane === 'control') return this._renderControlPane(settings);
     if (this.activePane === 'timeline') return this._renderTimelinePane(settings, chatId);
+    if (this.activePane === 'replyStudio') return renderReplyStudioPane(settings, this.p2);
+    if (this.activePane === 'director') return renderDirectorPane(settings, chatId, this.p2);
+    if (this.activePane === 'enhance') return renderEnhancePane(settings);
+    if (this.activePane === 'npcForge') return renderNpcForgePane(settings, chatId, this.p2);
     if (this.activePane === 'piggyback') return this._renderPiggybackPane(settings);
     if (this.activePane === 'roadmap') return this._renderRoadmapPane();
     return this._renderModuleDetailPane(settings, this.activePane);
@@ -307,6 +321,19 @@ export class SillyCorePanel {
           </select>
           <div class="sc-card-desc">
             Profiles ใน ST: <strong class="sc-mono">${profiles.length}</strong> · Lorebook: <strong>${esc(diag.note)}</strong>
+          </div>
+        </div>
+
+        <div class="sc-card">
+          <div class="sc-row" style="border:none;padding:0">
+            <div class="sc-row-info">
+              <div class="sc-row-name">แสดง Quick-Bar Mini HUD เหนือช่องพิมพ์แชท</div>
+              <div class="sc-row-sub">ปุ่มลัด 1 แถว (Reply / Director / Enhance / NPC / Timeline) ข้างช่องพิมพ์ของ ST</div>
+            </div>
+            <label class="sc-switch" aria-label="เปิดปิด Quick-Bar">
+              <input type="checkbox" data-sc-change="quickbar-toggle" ${settings.showQuickBar !== false ? 'checked' : ''} />
+              <span class="sc-switch-track"></span>
+            </label>
           </div>
         </div>
       `;
@@ -551,6 +578,18 @@ export class SillyCorePanel {
   }
 
   async _handleAction(action, dataset) {
+    if (
+      await handlePhase2Action({
+        action,
+        dataset,
+        dialog: this.dialog,
+        p2: this.p2,
+        chatId: this.getCurrentChatId(),
+        render: () => this.render(),
+      })
+    ) {
+      return;
+    }
     if (action === 'close-panel') this.close();
     if (action === 'go-home') {
       this.activePane = 'home';
@@ -629,6 +668,9 @@ export class SillyCorePanel {
   }
 
   _handleChange(changeType, el) {
+    if (handlePhase2Change({ changeType, el, p2: this.p2, render: () => this.render() })) {
+      return;
+    }
     const settings = storage.getGlobalSettings();
     if (changeType === 'module-toggle') {
       const modId = el.dataset.module;

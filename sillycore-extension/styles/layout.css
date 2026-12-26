@@ -565,6 +565,82 @@ dialog.sc-dialog::backdrop {
   color: #041b11;
 }
 
+.sc-quickbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  overflow-x: auto;
+  font-family: var(--sc-font-sans);
+  color: var(--sc-text);
+}
+
+.sc-qb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-card);
+  color: var(--sc-text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sc-qb-btn.is-brand {
+  background: var(--sc-accent);
+  color: var(--sc-accent-fg);
+  border-color: transparent;
+}
+
+.sc-qb-meta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--sc-text-muted);
+  white-space: nowrap;
+  padding-left: 4px;
+}
+
+.sc-option-box {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-input-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sc-preset-item {
+  width: 100%;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-input-bg);
+  color: var(--sc-text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color var(--sc-t), background var(--sc-t);
+}
+
+.sc-preset-item.is-active {
+  border-color: var(--sc-accent);
+  background: var(--sc-surface-alt);
+}
+
 /* ── Mobile Ergonomics (<= 600px: Full-Height Bottom Sheet Feel, Zero Wasted Header Space) ── */
 @media (max-width: 600px) {
   dialog.sc-dialog {

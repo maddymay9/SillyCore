@@ -10,9 +10,9 @@
 | รายการ | รายละเอียด |
 | :--- | :--- |
 | **ชื่อโปรเจกต์** | SillyCore (Native SillyTavern Third-Party Extension) |
-| **เวอร์ชันปัจจุบัน** | `v0.1.2` |
+| **เวอร์ชันปัจจุบัน** | `v0.2.0` |
 | **อัปเดตล่าสุด** | `2026-12-25` (25 ธันวาคม 2026) |
-| **สถานะปัจจุบัน** | **Phase 1.2 เสร็จสมบูรณ์** — Frosted-Glass App-Launcher Home (ON/OFF badge บนไอคอน) + แท็บย่อยไม่ต้องไถยาว + ซิงก์หน้า Preview ตรงกับ SillyTavern 100% |
+| **สถานะปัจจุบัน** | **Phase 2 เสร็จสมบูรณ์** — เปิดใช้งานครบ 4 ระบบ Writing & Scene Suite (Reply Studio, Director v2 + Beat Queue, Enhance v2 + CoT Guard, NPC Forge v2 1-Click Publish) + Quick-Bar Mini HUD |
 | **เทคโนโลยี** | Vanilla JavaScript (ES Modules, Zero Build Step) + Modular CSS (รองรับติดตั้งผ่าน GitHub URL ใน SillyTavern + `auto_update: true`) |
 | **ต้นกำเนิด** | แปลงและยกระดับจาก Tavern Helper Script `SillyCore (CSS PLUS) 14 + Prose update v8` สู่ Native SillyTavern Extension เต็มรูปแบบ |
 
@@ -47,12 +47,12 @@
 | **Memory & World** | `timeline` | Timeline v3 (Memory Engine) | Piggyback / Lane / Manual | Phase 1 (Search Core Ready) → Full UI Phase 4 |
 | **Memory & World** | `world` | World State v3 (Live Scene + KB) | Piggyback / Lane / Manual | Phase 3 |
 | **Memory & World** | `relations` | Relations v3 (Delta Guard + Cues) | Piggyback / Lane / Manual | Phase 3 |
-| **Writing & Scene** | `replyStudio` | Reply Studio (Wheel v2 — Persona + Voice) | Manual | Phase 2 |
-| **Writing & Scene** | `director` | Director (Context-Aware + Time Skip Hook) | Manual | Phase 2 |
+| **Writing & Scene** | `replyStudio` | Reply Studio (Wheel v2 — Persona + Voice) | Manual | Phase 2 (Ready) |
+| **Writing & Scene** | `director` | Director (Context-Aware + Time Skip Hook) | Manual | Phase 2 (Ready) |
 | **Writing & Scene** | `prose` | Prose (Local Thai Heat + Rewriter v2) | Passive / Lane / Manual | Phase 3 |
-| **Writing & Scene** | `enhance` | Enhance (Scene Presets + CoT Guard) | Passive | Phase 2 |
+| **Writing & Scene** | `enhance` | Enhance (Scene Presets + CoT Guard) | Passive | Phase 2 (Ready) |
 | **Immersion & Tools** | `phone` | Phone (6 Apps + Unified Clock) | Lane / Manual | Phase 4 |
-| **Immersion & Tools** | `npcForge` | NPC Forge (1-Click Ecosystem Publish) | Manual | Phase 2 |
+| **Immersion & Tools** | `npcForge` | NPC Forge (1-Click Ecosystem Publish) | Manual | Phase 2 (Ready) |
 | **Immersion & Tools** | `settings` | Control Center & Settings | System | Phase 1 (Ready) |
 
 ---
@@ -74,12 +74,12 @@
 - [x] สร้าง `src/core/migration.js` — Legacy Tavern Helper JSON Sanitizer & Safe Importer
 - [x] สร้าง Design System & 6 Curated Themes (`style.css`, `styles/tokens.css`, `styles/themes.css`, `styles/layout.css`) + UI Shell (`src/ui/panel.js`) + `index.js`
 
-### Phase 2: Writing & Scene Suite (`v0.2.0` — Planned)
-- [ ] **Reply Studio (Wheel v2):** ดึง Persona Description + แยกตัวอย่างสำนวนของ `{{user}}` 3–5 เทิร์น + ส่งข้อความล่าสุดของ AI เต็ม 100% (ไม่ตัด 800 ตัวอักษร) + ตัวเลือกแยกตามเจตนาโดยคงนิสัยเดิม + ช่องไกด์สั้นๆ
-- [ ] **Director v2:** ดึง Active Plot Threads + Live Scene State + นัดหมายจาก Phone + Time Skip Auto-Hook + Beat Queue
-- [ ] **Enhance v2:** Scene Mode Presets 1-Click + CoT `<think>` Safety Guard + Auto-Sync กับ Master Switch
-- [ ] **NPC Forge v2:** One-Click Ecosystem Publish (Lorebook / Relations / World KB / Phone) + Anti-Duplicate + Quick-Promote
-- [ ] **Quick-Bar Mini HUD:** แถบปุ่มลัดข้างช่องพิมพ์แชทของ ST (เปิด/ปิดได้)
+### Phase 2: Writing & Scene Suite (`v0.2.0` — 2026-12-25)
+- [x] **Reply Studio (Wheel v2):** ดึง Persona Description + แยกตัวอย่างสำนวนของ `{{user}}` 3–5 เทิร์น + ส่งข้อความล่าสุดของ AI เต็ม 100% (ไม่ตัด 800 ตัวอักษร) + ตัวเลือกแยกตามเจตนาโดยคงนิสัยเดิม + ช่องไกด์สั้นๆ
+- [x] **Director v2:** ดึง Active Plot Threads + Live Scene State + นัดหมายจาก Phone + Time Skip Auto-Hook + Beat Queue
+- [x] **Enhance v2:** Scene Mode Presets 1-Click + CoT `<think>` Safety Guard + Auto-Sync กับ Master Switch
+- [x] **NPC Forge v2:** One-Click Ecosystem Publish (Lorebook / Relations / World KB / Timeline) + Anti-Duplicate + Quick-Promote
+- [x] **Quick-Bar Mini HUD:** แถบปุ่มลัดข้างช่องพิมพ์แชทของ ST (เปิด/ปิดได้)
 
 ### Phase 3: Stateful Core Systems (`v0.3.0` — Planned)
 - [ ] **Relations v3:** Delta Guard + Event Reason Log + Behavioral Cue Injection + Piggyback Auto-Sync + UI ใหม่
@@ -97,7 +97,7 @@
 
 ```text
 sillycore-extension/
-├── manifest.json                 # ST Extension manifest (v0.1.0, auto_update: true)
+├── manifest.json                 # ST Extension manifest (v0.2.0, auto_update: true)
 ├── index.js                      # ST Lifecycle entry point & event hooks
 ├── style.css                     # Root CSS aggregator
 ├── PROJECT_MASTER.md             # [ไฟล์นี้] เอกสารกลาง & Roadmap สำหรับคนและ AI
@@ -107,8 +107,8 @@ sillycore-extension/
 │   └── logo.svg                  # โลโก้ SVG (ไม่ต้องพึ่ง external host)
 ├── styles/
 │   ├── tokens.css                # Typography, spacing, radius, motion tokens
-│   ├── themes.css                # 6 curated themes + optical dark compensation
-│   └── layout.css                # Shell, sidebar, control strip, modal, stealth sync rules
+│   ├── themes.css                # 8 signature themes + optical dark compensation
+│   └── layout.css                # App-Launcher modal, Quick-Bar HUD, option cards
 └── src/
     ├── core/
     │   ├── changelog.js          # Version constant, release notes, roadmap sync
@@ -121,9 +121,16 @@ sillycore-extension/
     │   ├── lorebook.js           # Native ST world-info.js bridge
     │   ├── injector.js           # Unified prompt injector + token inspector
     │   └── migration.js          # Legacy Tavern Helper JSON sanitizer & importer
+    ├── modules/
+    │   ├── replyStudio.js        # Phase 2: Persona-locked 4-zone Reply Studio (Wheel v2)
+    │   ├── director.js           # Phase 2: Context-Aware Director + Time Skip Hook + Beat Queue
+    │   ├── enhance.js            # Phase 2: 5 Scene Presets + CoT <think> Safety Guard
+    │   └── npcForge.js           # Phase 2: Anti-Duplicate NPC Forge + 1-Click Ecosystem Publish
     └── ui/
         ├── whatsNewModal.js      # In-extension version notification banner & modal
-        └── panel.js              # Main extension shell, Control Center & Phase 1 tools
+        ├── quickBar.js           # Phase 2: 1-row Quick-Bar Mini HUD above ST #send_form
+        ├── phase2Panes.js        # Phase 2: Modular UI renderers & handlers
+        └── panel.js              # Frosted-Glass App-Launcher panel shell
 ```
 
 ---

@@ -4,12 +4,43 @@
  * Always update this file alongside manifest.json, PROJECT_MASTER.md, and CHANGELOG.md.
  */
 
-export const APP_VERSION = '0.1.2';
+export const APP_VERSION = '0.2.0';
 export const RELEASE_DATE = '2026-12-25';
 export const RELEASE_DATE_TH = '25 ธันวาคม 2026';
-export const CURRENT_PHASE = 'Phase 1 — App-Launcher UI & Segmented Sub-Tabs';
+export const CURRENT_PHASE = 'Phase 2 — Writing & Scene Suite';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '0.2.0',
+    date: '2026-12-25',
+    dateThai: '25 ธ.ค. 2026',
+    phase: 'Phase 2',
+    title: 'เปิดใช้งานชุด Writing & Scene Suite เต็มระบบ + Quick-Bar Mini HUD',
+    summary:
+      'เปิดใช้งานจริงครบ 4 ระบบช่วยเขียนและคุมฉาก (Reply Studio, Director v2, Enhance v2, NPC Forge v2) พร้อมแถบปุ่มลัด Quick-Bar เหนือช่องพิมพ์แชทของ SillyTavern',
+    highlights: [
+      {
+        category: 'Reply Studio (Wheel v2)',
+        text: 'ส่งข้อความล่าสุดของ AI แบบเต็ม 100% (เลิกตัด 800 ตัวอักษร) + ดึง Persona และตัวอย่างสำนวนการเขียนของคุณ 3–5 เทิร์นแยกโซน คงนิสัยเดิม 100% ทุกตัวเลือก พร้อมปุ่มใส่ช่องพิมพ์/ส่งทันที',
+      },
+      {
+        category: 'Director v2 + Beat Queue',
+        text: 'ดึงปมเรื่อง/คำสัญญาที่ค้างใน Timeline และสถานะฉากล่าสุดมาคิดตัวเลือก มี Time Skip Auto-Hook อัปเดตปฏิทินกลางอัตโนมัติ และคิวเหตุการณ์ล่วงหน้า (Beat Queue) นับถอยหลังเทิร์น',
+      },
+      {
+        category: 'Enhance v2 + CoT Guard',
+        text: 'เลือกโทนฉาก 1-Click ครบ 5 สไตล์ (Slow Burn, High Drama, Mystery, Action, Slice of Life) พร้อมสวิตช์ CoT <think> Safety Guard ป้องกันแท็ก <think_guide> หลุดบนโมเดลทั่วไป',
+      },
+      {
+        category: 'NPC Forge v2 (1-Click Publish)',
+        text: 'กันชื่อซ้ำจากตัวละครเดิมอัตโนมัติ, ดึงตัวประกอบจาก Timeline มา Quick-Promote และกดส่งเข้า Relations + World KB + Timeline + Native Lorebook ในปุ่มเดียว',
+      },
+      {
+        category: 'Quick-Bar Mini HUD',
+        text: 'เพิ่มแถบปุ่มลัด 1 แถวเหนือช่องพิมพ์แชท ST (SC / Reply / Director / Enhance / NPC / Timeline) เปิด-ปิดได้ใน Settings → Storage/API',
+      },
+    ],
+  },
   {
     version: '0.1.2',
     date: '2026-12-25',
@@ -119,14 +150,14 @@ export const ROADMAP_PHASES = [
     id: 'phase-2',
     version: 'v0.2.0',
     title: 'Phase 2: Writing & Scene Suite',
-    status: 'planned',
-    updatedAt: null,
+    status: 'done',
+    updatedAt: '2026-12-25',
     tasks: [
-      { id: 'p2-reply', label: 'Reply Studio (Wheel v2): ดึง Persona + สำนวนผู้เล่น + ส่งข้อความล่าสุดเต็ม 100%', done: false },
-      { id: 'p2-director', label: 'Director v2: เชื่อมปมเรื่อง/นัดหมาย + Time Skip Auto-Hook + Beat Queue', done: false },
-      { id: 'p2-enhance', label: 'Enhance v2: Scene Mode Presets 1-Click + CoT <think> Safety Guard', done: false },
-      { id: 'p2-npc', label: 'NPC Forge v2: One-Click Ecosystem Publish (Lorebook / Relations / World / Phone)', done: false },
-      { id: 'p2-hud', label: 'Quick-Bar Mini HUD ข้างช่องพิมพ์แชทของ ST', done: false },
+      { id: 'p2-reply', label: 'Reply Studio (Wheel v2): ดึง Persona + สำนวนผู้เล่น + ส่งข้อความล่าสุดเต็ม 100%', done: true },
+      { id: 'p2-director', label: 'Director v2: เชื่อมปมเรื่อง/นัดหมาย + Time Skip Auto-Hook + Beat Queue', done: true },
+      { id: 'p2-enhance', label: 'Enhance v2: Scene Mode Presets 1-Click + CoT <think> Safety Guard', done: true },
+      { id: 'p2-npc', label: 'NPC Forge v2: One-Click Ecosystem Publish (Lorebook / Relations / World / Phone)', done: true },
+      { id: 'p2-hud', label: 'Quick-Bar Mini HUD ข้างช่องพิมพ์แชทของ ST', done: true },
     ],
   },
   {

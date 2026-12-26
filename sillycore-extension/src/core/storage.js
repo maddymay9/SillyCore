@@ -64,6 +64,12 @@ export function createDefaultGlobalSettings() {
       recallTopK: 6,
       includeHiddenArchive: true,
     },
+    enhance: {
+      presetId: 'slow_burn',
+      supportsCoT: false,
+      thinkDepth: 'normal',
+      customNote: '',
+    },
     modules: buildDefaultModuleStates(),
   };
 }
@@ -81,9 +87,10 @@ export function createDefaultChatState(chatId = 'default') {
     timeline: {
       turns: [],
       arcs: [],
-      anchors: [], // { id, type, text, importance, status: 'open'|'resolved', turnIndex, messageId, storyDate, tags, pinned, createdAt }
+      anchors: [],
       hiddenRanges: [],
     },
+    directorBeats: [],
     world: {
       liveScene: {
         location: '',
@@ -234,6 +241,7 @@ class SillyCoreStorageAdapter {
       api: { ...defaults.api, ...(saved?.api || {}) },
       piggyback: { ...defaults.piggyback, ...(saved?.piggyback || {}) },
       memory: { ...defaults.memory, ...(saved?.memory || {}) },
+      enhance: { ...defaults.enhance, ...(saved?.enhance || {}) },
       modules: { ...defaults.modules, ...(saved?.modules || {}) },
     };
 

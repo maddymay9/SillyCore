@@ -47,12 +47,22 @@ import {
 } from '../sillycore-extension/src/core/memorySearch.js';
 import { inspectLegacyTavernHelperJson } from '../sillycore-extension/src/core/migration.js';
 import {
+  createDefaultEnhanceConfig,
+  syncEnhanceInjection,
+} from '../sillycore-extension/src/modules/enhance.js';
+import {
   INITIAL_DEMO_MEMORIES,
   SAMPLE_PIGGYBACK_REPLY,
   SAMPLE_LEGACY_TH_EXPORT,
   type DemoAnchor,
 } from './workbench/demoData';
 import { WhatsNewDialog } from './workbench/WhatsNewDialog';
+import {
+  ReplyStudioPreviewPane,
+  DirectorPreviewPane,
+  EnhancePreviewPane,
+  NpcForgePreviewPane,
+} from './workbench/Phase2PreviewPanes';
 
 const THEME_SWATCHES = [
   { id: 'slate', label: 'Slate', color: '#38bdf8' },
@@ -136,6 +146,7 @@ export default function App() {
 
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
+  const [chatDraft, setChatDraft] = useState('');
   const [injectionSnapshot, setInjectionSnapshot] = useState(() => injector.getSnapshot());
 
   // Sync live SillyCore Injector
@@ -162,6 +173,11 @@ export default function App() {
       injector.clearModulePrompt('timeline_recall');
     }
 
+    syncEnhanceInjection({
+      enabled: Boolean(settings.modules.enhance?.enabled),
+      enhanceConfig: settings.enhance || createDefaultEnhanceConfig(),
+    });
+
     if (settings.modules.prose?.enabled) {
       injector.setModulePrompt(
         'prose',
@@ -173,7 +189,7 @@ export default function App() {
     }
 
     setInjectionSnapshot(injector.getSnapshot());
-  }, [settings.modules, settings.piggyback, memories, memQuery, tokenBudget]);
+  }, [settings.modules, settings.piggyback, settings.enhance, memories, memQuery, tokenBudget]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -691,6 +707,24 @@ export default function App() {
                       ))}
                     </div>
                   </div>
+
+                  <div className="rounded-2xl border sc-hairline p-4 flex items-center justify-between gap-3" style={{ background: 'var(--sc-card)' }}>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold">แสดง Quick-Bar Mini HUD เหนือช่องพิมพ์แชท</div>
+                      <div className="text-[11px] sc-text-muted mt-0.5">
+                        แถบปุ่มลัด 1 แถว (Reply / Director / Enhance / NPC / Timeline) ข้างช่องพิมพ์ของ ST
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={settings.showQuickBar !== false}
+                      onChange={(v) => {
+                        const next = storage.saveGlobalSettings({ showQuickBar: v });
+                        setSettings({ ...next });
+                        showToast(v ? 'เปิดแถบ Quick-Bar Mini HUD แล้ว' : 'ซ่อนแถบ Quick-Bar แล้ว');
+                      }}
+                      label="Quick-Bar Mini HUD"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -1067,8 +1101,55 @@ export default function App() {
             </div>
           )}
 
-          {/* ─── INDIVIDUAL MODULE SCREENS (Phase 2–4 Ready Switches) ─── */}
-          {!['home', 'control', 'timeline', 'piggyback', 'roadmap'].includes(activePane) && (() => {
+          {/* ─── PHASE 2 LIVE APPS (Writing & Scene Suite) ─── */}
+          {activePane === 'replyStudio' && (
+            <ReplyStudioPreviewPane
+              enabled={Boolean(settings.modules.replyStudio?.enabled)}
+              onToggle={(v) => toggleModule('replyStudio', v)}
+              onInsertReply={(text, autoSend) => {
+                setChatDraft(text);
+                showToast(autoSend ? 'ส่งคำตอบเข้าช่องแชท ST ทันทีแล้ว' : 'วางคำตอบลงช่องพิมพ์ #send_textarea แล้ว');
+              }}
+              showToast={showToast}
+            />
+          )}
+
+          {activePane === 'director' && (
+            <DirectorPreviewPane
+              enabled={Boolean(settings.modules.director?.enabled)}
+              onToggle={(v) => toggleModule('director', v)}
+              memories={memories}
+              onAddMemory={(anc) => setMemories((prev) => [anc, ...prev])}
+              onInjectorChanged={() => setInjectionSnapshot(injector.getSnapshot())}
+              showToast={showToast}
+            />
+          )}
+
+          {activePane === 'enhance' && (
+            <EnhancePreviewPane
+              enabled={Boolean(settings.modules.enhance?.enabled)}
+              enhanceConfig={settings.enhance || createDefaultEnhanceConfig()}
+              onToggle={(v) => toggleModule('enhance', v)}
+              onChangeEnhance={(nextEnh) => {
+                const next = storage.saveGlobalSettings({ enhance: nextEnh });
+                setSettings({ ...next });
+                setInjectionSnapshot(injector.getSnapshot());
+              }}
+            />
+          )}
+
+          {activePane === 'npcForge' && (
+            <NpcForgePreviewPane
+              enabled={Boolean(settings.modules.npcForge?.enabled)}
+              onToggle={(v) => toggleModule('npcForge', v)}
+              memories={memories}
+              onAddMemory={(anc) => setMemories((prev) => [anc, ...prev])}
+              showToast={showToast}
+            />
+          )}
+
+          {/* ─── PHASE 3–4 MODULE SCREENS (Master Switches Ready) ─── */}
+          {!['home', 'control', 'timeline', 'piggyback', 'roadmap', 'replyStudio', 'director', 'enhance', 'npcForge'].includes(activePane) && (() => {
             const mod = getModuleDef(activePane);
             const st = settings.modules[activePane] || { enabled: false, mode: mod?.defaultMode || 'manual' };
             return (
@@ -1109,6 +1190,66 @@ export default function App() {
           })()}
         </div>
       </div>
+
+      {/* ═══ QUICK-BAR MINI HUD PREVIEW (Matches ST #send_form bar) ═══ */}
+      {settings.showQuickBar !== false && (
+        <div
+          className="w-full mt-2.5 space-y-1.5 transition-all"
+          style={{ maxWidth: viewFrame === 'mobile' ? 400 : 660 }}
+        >
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {[
+              { id: 'home', label: 'SC', icon: Sliders, mod: null },
+              { id: 'replyStudio', label: 'Reply', icon: Wand2, mod: 'replyStudio' },
+              { id: 'director', label: 'Director', icon: Clapperboard, mod: 'director' },
+              { id: 'enhance', label: 'Enhance', icon: PenTool, mod: 'enhance' },
+              { id: 'npcForge', label: 'NPC', icon: UserPlus, mod: 'npcForge' },
+              { id: 'timeline', label: 'Timeline', icon: Clock, mod: 'timeline' },
+            ].map((btn) => {
+              const Icon = btn.icon;
+              const isOn = btn.mod ? Boolean(settings.modules[btn.mod]?.enabled) : true;
+              const isActive = activePane === btn.id;
+              return (
+                <button
+                  key={btn.id}
+                  type="button"
+                  onClick={() => setActivePane(btn.id)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11.5px] font-semibold whitespace-nowrap cursor-pointer shrink-0 transition-colors"
+                  style={{
+                    background: isActive ? 'var(--sc-accent)' : 'var(--sc-glass)',
+                    color: isActive ? 'var(--sc-accent-fg)' : isOn ? 'var(--sc-text)' : 'var(--sc-text-muted)',
+                    borderColor: isActive ? 'var(--sc-accent)' : isOn ? 'var(--sc-border)' : 'var(--sc-border)',
+                    opacity: isOn || isActive ? 1 : 0.65,
+                    backdropFilter: 'blur(12px)',
+                  }}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{btn.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {chatDraft && (
+            <div
+              className="rounded-xl border sc-hairline px-3 py-2 flex items-start justify-between gap-2 text-xs"
+              style={{ background: 'var(--sc-glass)', backdropFilter: 'blur(14px)' }}
+            >
+              <div className="min-w-0">
+                <div className="text-[10.5px] font-mono-tabular sc-accent-text mb-0.5">#send_textarea (พร้อมส่งใน ST)</div>
+                <div className="line-clamp-2 leading-relaxed">{chatDraft}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChatDraft('')}
+                aria-label="ล้างช่องพิมพ์"
+                className="p-1 sc-text-muted cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Toast */}
       {toastMsg && (
