@@ -641,7 +641,1241 @@ dialog.sc-dialog::backdrop {
   background: var(--sc-surface-alt);
 }
 
-/* ── Mobile Ergonomics (<= 600px: Full-Height Bottom Sheet Feel, Zero Wasted Header Space) ── */
+/* ── v3.5 Narrative OS Primitives (Hero Cards, Squircles, Meters, Synergy Deck, Steppers) ── */
+.sc-hero-card {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sc-accent) 10%, var(--sc-surface)),
+    var(--sc-card)
+  );
+  border: 1px solid color-mix(in srgb, var(--sc-accent) 34%, var(--sc-border));
+  border-radius: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.sc-squircle {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--sc-accent) 13%, var(--sc-surface-alt));
+  border: 1px solid color-mix(in srgb, var(--sc-accent) 28%, var(--sc-border));
+  color: var(--sc-accent);
+  flex-shrink: 0;
+  font-size: 16px;
+}
+
+.sc-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--sc-input-bg);
+  border: 1px solid var(--sc-border);
+  overflow: hidden;
+}
+
+.sc-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--sc-accent2), var(--sc-accent));
+  transition: width 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sc-behavior-box {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--sc-input-bg);
+  border: 1px solid var(--sc-border);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--sc-text);
+}
+
+.sc-synergy-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--sc-card);
+  border: 1px solid var(--sc-border);
+  font-size: 12.5px;
+}
+
+.sc-item-card {
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: var(--sc-card);
+  border: 1px solid var(--sc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sc-item-card.is-current {
+  border-color: color-mix(in srgb, var(--sc-accent) 55%, var(--sc-border));
+  background: color-mix(in srgb, var(--sc-accent) 7%, var(--sc-card));
+}
+
+.sc-item-card.is-sub {
+  margin-left: 14px;
+}
+
+.sc-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sc-border);
+}
+
+.sc-qty-btn {
+  min-width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-input-bg);
+  color: var(--sc-text);
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sc-filter-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.sc-filter-btn {
+  min-height: 34px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-card);
+  color: var(--sc-text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--sc-t), color var(--sc-t), border-color var(--sc-t);
+}
+
+.sc-filter-btn.is-active {
+  background: var(--sc-accent);
+  color: var(--sc-accent-fg);
+  border-color: transparent;
+}
+
+/* ── v3.6 Visual Novel / Otome Bond Folio & Multi-Level Spatial Tree ── */
+.sc-vn-ribbon {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 4px;
+}
+
+.sc-vn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-card);
+  color: var(--sc-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform var(--sc-t), border-color var(--sc-t), box-shadow var(--sc-t);
+}
+
+.sc-vn-chip.is-active {
+  border-color: color-mix(in srgb, #f472b6 62%, var(--sc-accent));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, #f472b6 15%, var(--sc-surface-alt)),
+    color-mix(in srgb, var(--sc-accent) 12%, var(--sc-card))
+  );
+  box-shadow: 0 4px 16px color-mix(in srgb, #f472b6 18%, transparent);
+}
+
+.sc-vn-chip-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #f472b6, var(--sc-accent));
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.sc-vn-chip-avatar.is-support {
+  background: linear-gradient(135deg, #fbbf24, #6366f1);
+}
+
+.sc-vn-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  padding: 18px 16px 16px;
+  border: 1px solid color-mix(in srgb, #f472b6 36%, var(--sc-border));
+  background:
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #f472b6 22%, transparent), transparent 52%),
+    radial-gradient(circle at 8% 95%, color-mix(in srgb, var(--sc-accent) 18%, transparent), transparent 55%),
+    linear-gradient(165deg, color-mix(in srgb, var(--sc-surface) 92%, #f472b6 8%), var(--sc-card));
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.sc-vn-hero.aura-blush-gold {
+  border-color: color-mix(in srgb, #fbbf24 42%, var(--sc-border));
+  background:
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #fbbf24 20%, transparent), transparent 52%),
+    radial-gradient(circle at 8% 95%, color-mix(in srgb, var(--sc-accent) 15%, transparent), transparent 55%),
+    linear-gradient(165deg, var(--sc-surface), var(--sc-card));
+}
+
+.sc-vn-hero.aura-storm-ice {
+  border-color: color-mix(in srgb, #60a5fa 40%, var(--sc-border));
+  background:
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #60a5fa 22%, transparent), transparent 52%),
+    linear-gradient(165deg, var(--sc-surface), var(--sc-card));
+}
+
+.sc-vn-portrait {
+  width: 58px;
+  height: 58px;
+  border-radius: 20px;
+  padding: 2.5px;
+  background: linear-gradient(135deg, #f472b6, #fbbf24, var(--sc-accent));
+  flex-shrink: 0;
+  box-shadow: 0 8px 22px color-mix(in srgb, #f472b6 24%, transparent);
+}
+
+.sc-vn-portrait.is-support {
+  background: linear-gradient(135deg, #fbbf24, var(--sc-accent));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--sc-accent) 20%, transparent);
+}
+
+.sc-vn-portrait-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 17.5px;
+  background: linear-gradient(155deg, color-mix(in srgb, #f472b6 22%, var(--sc-surface)), var(--sc-card));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--sc-text);
+  letter-spacing: -0.02em;
+}
+
+.sc-vn-whisper {
+  position: relative;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sc-input-bg) 88%, #f472b6 5%);
+  border: 1px solid color-mix(in srgb, #f472b6 24%, var(--sc-border));
+  font-size: 12.5px;
+  line-height: 1.55;
+  font-style: italic;
+  color: var(--sc-text);
+}
+
+.sc-vn-meter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sc-vn-meter {
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--sc-input-bg) 82%, transparent);
+  border: 1px solid var(--sc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sc-vn-meter-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.sc-vn-bar-intimacy {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+.sc-vn-bar-romance {
+  background: linear-gradient(90deg, #ec4899, #fb7185);
+}
+
+.sc-vn-bar-trust {
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+}
+
+.sc-vn-mood-card {
+  padding: 12px 13px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, color-mix(in srgb, #f472b6 8%, var(--sc-card)), var(--sc-card));
+  border: 1px solid color-mix(in srgb, #f472b6 26%, var(--sc-border));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sc-vn-keepsake {
+  padding: 12px 13px;
+  border-radius: 15px;
+  background: var(--sc-card);
+  border: 1px solid var(--sc-border);
+  border-left: 3px solid #f472b6;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sc-cast-card {
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-input-bg);
+  text-align: left;
+  cursor: pointer;
+  color: var(--sc-text);
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color var(--sc-t), background var(--sc-t);
+}
+
+.sc-cast-card.is-active {
+  border-color: color-mix(in srgb, #f472b6 60%, var(--sc-accent));
+  background: color-mix(in srgb, #f472b6 10%, var(--sc-surface-alt));
+}
+
+.sc-tree-node {
+  position: relative;
+}
+
+.sc-tree-depth-1 {
+  margin-left: 14px;
+  border-left: 2px solid color-mix(in srgb, var(--sc-accent) 40%, var(--sc-border));
+}
+
+.sc-tree-depth-2 {
+  margin-left: 28px;
+  border-left: 2px solid color-mix(in srgb, var(--sc-accent2) 45%, var(--sc-border));
+}
+
+.sc-tree-depth-3 {
+  margin-left: 42px;
+  border-left: 2px solid color-mix(in srgb, #f472b6 45%, var(--sc-border));
+}
+
+.sc-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-input-bg);
+  color: var(--sc-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform var(--sc-t), color var(--sc-t), border-color var(--sc-t);
+}
+
+.sc-collapse-btn:hover {
+  color: var(--sc-accent);
+  border-color: var(--sc-accent);
+}
+
+/* ── v4.0 Zero-API Architectural Blueprint Spatial Map ── */
+.sc-bp-frame {
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--sc-accent) 28%, var(--sc-border));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sc-accent) 5%, var(--sc-input-bg)),
+    var(--sc-input-bg)
+  );
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sc-bp-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--sc-border);
+  background: var(--sc-card);
+  font-size: 11.5px;
+  flex-wrap: wrap;
+}
+
+.sc-bp-viewport {
+  overflow: auto;
+  max-height: 360px;
+  padding: 10px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sc-bp-canvas-wrap {
+  display: inline-block;
+  transform-origin: top left;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sc-bp-svg {
+  display: block;
+  user-select: none;
+}
+
+.sc-bp-node rect {
+  transition: stroke 160ms ease, fill 160ms ease;
+}
+
+.sc-bp-node:hover rect:first-child {
+  stroke: var(--sc-accent);
+}
+
+@keyframes scBpPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.sc-bp-beacon {
+  animation: scBpPulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-bp-beacon {
+    animation: none;
+  }
+}
+
+.sc-bp-inspector {
+  padding: 12px;
+  border-top: 1px solid var(--sc-border);
+  background: var(--sc-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ── v4.0 Phase 4.1 Vertical Chronological Timeline & Arc Cards ── */
+.sc-tl-spine {
+  position: relative;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sc-tl-spine::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: linear-gradient(
+    180deg,
+    var(--sc-accent),
+    color-mix(in srgb, var(--sc-accent2) 50%, var(--sc-border))
+  );
+  border-radius: 2px;
+  opacity: 0.65;
+}
+
+.sc-tl-node {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-card);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sc-tl-node::before {
+  content: "";
+  position: absolute;
+  left: -17px;
+  top: 16px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sc-surface);
+  border: 2px solid var(--sc-accent);
+}
+
+.sc-tl-arc-card {
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--sc-accent) 34%, var(--sc-border));
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--sc-accent) 10%, var(--sc-surface)),
+    var(--sc-card)
+  );
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sc-tl-arc-card.is-inactive {
+  opacity: 0.65;
+  border-color: var(--sc-border);
+  background: var(--sc-card);
+}
+
+/* ── v0.5.2 Full-Bleed Character-Spy Smartphone OS (Dark-Luxe Aesthetic) ── */
+.sc-body.is-phone-fullbleed {
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+}
+
+.sc-ph-os {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0d0d16 0%, #090910 100%);
+  color: #f1f5f9;
+}
+
+.sc-ph-os.is-home {
+  background:
+    radial-gradient(ellipse 85% 42% at 50% 6%, rgba(139, 92, 246, 0.28) 0%, transparent 65%),
+    radial-gradient(ellipse 70% 38% at 85% 32%, rgba(236, 72, 153, 0.16) 0%, transparent 62%),
+    radial-gradient(ellipse 75% 40% at 15% 88%, rgba(14, 165, 233, 0.14) 0%, transparent 64%),
+    linear-gradient(180deg, #10101c 0%, #08080f 100%);
+}
+
+.sc-ph-aura {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 240px;
+  pointer-events: none;
+  opacity: 0.34;
+  filter: blur(52px);
+  z-index: 0;
+}
+
+.sc-ph-statusbar {
+  position: relative;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #e2e8f0;
+  flex-shrink: 0;
+}
+
+.sc-ph-exit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.sc-ph-island {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(6, 7, 13, 0.92);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  max-width: 190px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sc-ph-spy-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+  animation: scPhPulse 1.8s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes scPhPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.84); }
+}
+
+@keyframes scPhTruck {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+
+@keyframes scPhHeartPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.38); }
+  100% { transform: scale(1); }
+}
+
+@keyframes scPhCardShine {
+  0% { transform: translateX(-120%) skewX(-24deg); }
+  100% { transform: translateX(220%) skewX(-24deg); }
+}
+
+/* Home Screen: Time Widget + Character Avatar + 4x2 App Grid */
+.sc-ph-home-body {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sc-ph-time-widget {
+  position: relative;
+  border-radius: 22px;
+  padding: 14px 16px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px);
+  text-align: center;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.sc-ph-clock-big {
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 6px 24px rgba(139, 92, 246, 0.38);
+}
+
+.sc-ph-char-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+}
+
+.sc-ph-char-avatar-lg {
+  width: 74px;
+  height: 74px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: 800;
+  color: #fff;
+  border: 2.5px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45), 0 0 0 6px rgba(255, 255, 255, 0.05);
+}
+
+.sc-ph-spy-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #6ee7b7;
+}
+
+.sc-ph-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 8px;
+  padding: 6px 0 4px;
+}
+
+.sc-ph-app-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  color: #e2e8f0;
+  font-family: inherit;
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sc-ph-app-btn:active {
+  transform: scale(0.92);
+}
+
+.sc-ph-app-icon {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 22px;
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.36),
+    0 10px 22px rgba(0, 0, 0, 0.38);
+}
+
+.sc-ph-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-ph-badge-amber {
+  background: #f59e0b;
+  color: #111827;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.45);
+}
+
+/* Bottom iOS Home Indicator Back Bar */
+.sc-ph-home-indicator-btn {
+  position: relative;
+  z-index: 6;
+  width: 100%;
+  padding: 8px 0 10px;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.45));
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sc-ph-home-indicator {
+  width: 120px;
+  height: 4.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.36);
+}
+
+/* Native App Viewport inside Phone */
+.sc-ph-app-screen {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0b0b13;
+}
+
+.sc-ph-app-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(16, 16, 26, 0.88);
+  backdrop-filter: blur(14px);
+  flex-shrink: 0;
+}
+
+.sc-ph-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f1f5f9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.sc-ph-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.sc-ph-app-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sc-ph-card {
+  border-radius: 16px;
+  padding: 12px 13px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sc-ph-seg {
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sc-ph-seg-btn {
+  border: none;
+  border-radius: 10px;
+  padding: 8px 6px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.sc-ph-seg-btn.is-active {
+  background: rgba(255, 255, 255, 0.13);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+.sc-ph-seg-btn.is-active-orange {
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  color: #ffffff;
+}
+
+.sc-ph-seg-btn.is-active-violet {
+  background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+  color: #ffffff;
+}
+
+.sc-ph-seg-btn.is-active-crimson {
+  background: linear-gradient(135deg, #e11d48, #9f1239);
+  color: #ffffff;
+}
+
+/* Character Picker Cards */
+.sc-ph-picker-card {
+  position: relative;
+  border-radius: 18px;
+  padding: 13px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: border-color 0.18s, transform 0.16s;
+}
+
+.sc-ph-picker-card:active {
+  transform: scale(0.98);
+}
+
+.sc-ph-picker-card.is-locked {
+  opacity: 0.78;
+  border-style: dashed;
+  border-color: rgba(244, 63, 94, 0.45);
+}
+
+/* SillyChat Bubbles + System Notification + Hidden Mind Draft */
+.sc-ph-chat-stream {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sc-ph-bubble-wrap {
+  display: flex;
+  flex-direction: column;
+  max-width: 82%;
+  gap: 3px;
+}
+
+.sc-ph-bubble-wrap.is-char {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.sc-ph-bubble-wrap.is-other {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.sc-ph-bubble {
+  padding: 9px 13px;
+  border-radius: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.sc-ph-bubble.is-char {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  border-bottom-right-radius: 5px;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25);
+}
+
+.sc-ph-bubble.is-other {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom-left-radius: 5px;
+}
+
+.sc-ph-sys-notif {
+  align-self: center;
+  max-width: 92%;
+  border-radius: 14px;
+  padding: 9px 13px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.24), rgba(14, 165, 233, 0.14));
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #e0f2fe;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.sc-ph-draft-box {
+  margin: 0 12px 8px;
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(217, 119, 6, 0.08));
+  border: 1.5px dashed rgba(251, 191, 36, 0.65);
+  color: #fef3c7;
+  cursor: pointer;
+}
+
+.sc-ph-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(15, 15, 24, 0.94);
+  flex-shrink: 0;
+}
+
+.sc-ph-composer-pill {
+  flex: 1;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  padding: 8px 13px;
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.sc-ph-send-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* SillyBank Platinum Debit Card + Shimmer + EMV Chip */
+.sc-ph-platinum-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 18px 18px 16px;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 45%, #172554 100%);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sc-ph-platinum-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.13), transparent);
+  animation: scPhCardShine 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.sc-ph-emv-chip {
+  width: 36px;
+  height: 26px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #fde68a, #d97706, #fef08a);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(120, 53, 15, 0.28);
+}
+
+.sc-ph-cashflow-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sc-ph-cashflow-in {
+  border-radius: 15px;
+  padding: 11px 12px;
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.16), rgba(6, 78, 59, 0.12));
+  border: 1px solid rgba(52, 211, 153, 0.28);
+}
+
+.sc-ph-cashflow-out {
+  border-radius: 15px;
+  padding: 11px 12px;
+  background: linear-gradient(145deg, rgba(244, 63, 94, 0.16), rgba(136, 19, 55, 0.12));
+  border: 1px solid rgba(251, 113, 133, 0.28);
+}
+
+/* SillyFeed Public (Violet) & Private Venting (Crimson) */
+.sc-ph-feed-card {
+  border-radius: 16px;
+  padding: 12px 13px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sc-ph-feed-card.is-char {
+  background: linear-gradient(155deg, rgba(139, 92, 246, 0.14), rgba(255, 255, 255, 0.035));
+  border-color: rgba(167, 139, 250, 0.34);
+}
+
+.sc-ph-feed-card.is-private {
+  background: linear-gradient(155deg, rgba(225, 29, 72, 0.16), rgba(15, 10, 18, 0.72));
+  border-color: rgba(244, 63, 94, 0.36);
+}
+
+.sc-ph-heart-pop {
+  animation: scPhHeartPop 0.28s ease-out;
+}
+
+/* SillyShopping Express (Orange Vibrant 4-Stage Tracking) */
+.sc-ph-shop-summary {
+  border-radius: 15px;
+  padding: 10px 13px;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.22), rgba(234, 88, 12, 0.1));
+  border: 1px solid rgba(251, 146, 60, 0.36);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sc-ph-track-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.sc-ph-track-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fb923c, #f97316, #facc15);
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.65);
+  transition: width 0.35s ease;
+}
+
+.sc-ph-truck-anim {
+  display: inline-block;
+  animation: scPhTruck 1.3s ease-in-out infinite;
+}
+
+/* Warm Amber Notes Cards */
+.sc-ph-note-card {
+  border-radius: 16px;
+  padding: 12px 13px;
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.14), rgba(120, 53, 15, 0.08));
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  cursor: pointer;
+}
+
+/* Full 7-Column Monthly Calendar Grid + Color-Coded Event Cards */
+.sc-ph-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.sc-ph-cal-cell {
+  min-height: 44px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.03);
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 2px;
+  cursor: pointer;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-ph-cal-cell.is-sun {
+  color: #fda4af;
+}
+
+.sc-ph-cal-cell.is-sat {
+  color: #93c5fd;
+}
+
+.sc-ph-cal-cell.is-today {
+  border-color: rgba(251, 191, 36, 0.78);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fef3c7;
+  font-weight: 800;
+}
+
+.sc-ph-cal-cell.is-selected {
+  border-color: rgba(167, 139, 250, 0.9);
+  background: linear-gradient(145deg, rgba(139, 92, 246, 0.38), rgba(99, 102, 241, 0.25));
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(139, 92, 246, 0.45);
+  font-weight: 800;
+}
+
+.sc-ph-cal-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 6px;
+}
+
+.sc-ph-cal-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-ph-spy-dot,
+  .sc-ph-truck-anim,
+  .sc-ph-platinum-card::after {
+    animation: none !important;
+  }
+}
+
+
+/* ── Mobile Ergonomics (<= 600px: Full-Height Bottom Sheet Feel, 44px Touch Targets) ── */
 @media (max-width: 600px) {
   dialog.sc-dialog {
     padding: 0 !important;
@@ -665,5 +1899,9 @@ dialog.sc-dialog::backdrop {
   }
   .sc-body {
     padding: 14px;
+  }
+  .sc-btn,
+  .sc-seg-btn {
+    min-height: 42px;
   }
 }

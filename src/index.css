@@ -46,3 +46,221 @@
 .sc-hairline {
   border-color: var(--sc-border);
 }
+
+.sc-hero-surface {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sc-accent) 11%, var(--sc-surface)),
+    var(--sc-card)
+  );
+  border: 1px solid color-mix(in srgb, var(--sc-accent) 34%, var(--sc-border));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.sc-squircle-icon {
+  background: color-mix(in srgb, var(--sc-accent) 13%, var(--sc-surface-alt));
+  border: 1px solid color-mix(in srgb, var(--sc-accent) 28%, var(--sc-border));
+  color: var(--sc-accent);
+}
+
+.sc-progress-gradient {
+  background: linear-gradient(90deg, var(--sc-accent2), var(--sc-accent));
+}
+
+.sc-vn-hero-surface {
+  background:
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #f472b6 22%, transparent), transparent 52%),
+    radial-gradient(circle at 8% 95%, color-mix(in srgb, var(--sc-accent) 18%, transparent), transparent 55%),
+    linear-gradient(165deg, color-mix(in srgb, var(--sc-surface) 92%, #f472b6 8%), var(--sc-card));
+  border: 1px solid color-mix(in srgb, #f472b6 36%, var(--sc-border));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.sc-vn-hero-gold {
+  background:
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #fbbf24 20%, transparent), transparent 52%),
+    radial-gradient(circle at 8% 95%, color-mix(in srgb, var(--sc-accent) 16%, transparent), transparent 55%),
+    linear-gradient(165deg, var(--sc-surface), var(--sc-card));
+  border: 1px solid color-mix(in srgb, #fbbf24 42%, var(--sc-border));
+}
+
+.sc-vn-portrait-ring {
+  background: linear-gradient(135deg, #f472b6, #fbbf24, var(--sc-accent));
+  box-shadow: 0 8px 22px color-mix(in srgb, #f472b6 24%, transparent);
+}
+
+.sc-vn-portrait-ring-support {
+  background: linear-gradient(135deg, #fbbf24, var(--sc-accent));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--sc-accent) 20%, transparent);
+}
+
+.sc-vn-whisper-box {
+  background: color-mix(in srgb, var(--sc-input-bg) 88%, #f472b6 5%);
+  border: 1px solid color-mix(in srgb, #f472b6 24%, var(--sc-border));
+}
+
+.sc-vn-mood-surface {
+  background: linear-gradient(135deg, color-mix(in srgb, #f472b6 8%, var(--sc-card)), var(--sc-card));
+  border: 1px solid color-mix(in srgb, #f472b6 26%, var(--sc-border));
+}
+
+.sc-bp-frame-surface {
+  border: 1px solid color-mix(in srgb, var(--sc-accent) 28%, var(--sc-border));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sc-accent) 5%, var(--sc-input-bg)),
+    var(--sc-input-bg)
+  );
+}
+
+@keyframes scBpPulsePreview {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.sc-bp-beacon-preview {
+  animation: scBpPulsePreview 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-bp-beacon-preview {
+    animation: none;
+  }
+}
+
+.sc-tl-spine-preview {
+  position: relative;
+  padding-left: 20px;
+}
+
+.sc-tl-spine-preview::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: linear-gradient(
+    180deg,
+    var(--sc-accent),
+    color-mix(in srgb, var(--sc-accent2) 50%, var(--sc-border))
+  );
+  border-radius: 2px;
+  opacity: 0.65;
+}
+
+.sc-tl-node-dot::before {
+  content: "";
+  position: absolute;
+  left: -17px;
+  top: 16px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sc-surface);
+  border: 2px solid var(--sc-accent);
+}
+
+/* ── v0.5.2 Dark-Luxe Character-Spy Smartphone OS (Workbench 1:1 Parity) ── */
+.sc-ph-os-dark {
+  background: linear-gradient(180deg, #0d0d16 0%, #090910 100%);
+  color: #f1f5f9;
+}
+
+.sc-ph-os-wallpaper {
+  background:
+    radial-gradient(ellipse 85% 42% at 50% 6%, rgba(139, 92, 246, 0.28) 0%, transparent 65%),
+    radial-gradient(ellipse 70% 38% at 85% 32%, rgba(236, 72, 153, 0.16) 0%, transparent 62%),
+    radial-gradient(ellipse 75% 40% at 15% 88%, rgba(14, 165, 233, 0.14) 0%, transparent 64%),
+    linear-gradient(180deg, #10101c 0%, #08080f 100%);
+  color: #f1f5f9;
+}
+
+.sc-ph-time-widget-glass {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.sc-ph-platinum-card-preview {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 45%, #172554 100%);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.sc-ph-platinum-card-preview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.13), transparent);
+  animation: scPhCardShinePreview 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.sc-ph-emv-chip-preview {
+  background: linear-gradient(135deg, #fde68a, #d97706, #fef08a);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(120, 53, 15, 0.28);
+}
+
+.sc-ph-draft-dashed {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(217, 119, 6, 0.08));
+  border: 1.5px dashed rgba(251, 191, 36, 0.65);
+}
+
+.sc-ph-note-amber {
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.14), rgba(120, 53, 15, 0.08));
+  border: 1px solid rgba(251, 191, 36, 0.28);
+}
+
+.sc-ph-feed-char {
+  background: linear-gradient(155deg, rgba(139, 92, 246, 0.14), rgba(255, 255, 255, 0.035));
+  border: 1px solid rgba(167, 139, 250, 0.34);
+}
+
+.sc-ph-feed-private {
+  background: linear-gradient(155deg, rgba(225, 29, 72, 0.16), rgba(15, 10, 18, 0.72));
+  border: 1px solid rgba(244, 63, 94, 0.36);
+}
+
+.sc-ph-shop-glow {
+  background: linear-gradient(90deg, #fb923c, #f97316, #facc15);
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.65);
+}
+
+@keyframes scPhCardShinePreview {
+  0% { transform: translateX(-120%) skewX(-24deg); }
+  100% { transform: translateX(220%) skewX(-24deg); }
+}
+
+@keyframes scPhSpyPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.84); }
+}
+
+@keyframes scPhTruckPreview {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+
+.sc-ph-spy-pulse {
+  animation: scPhSpyPulse 1.8s ease-in-out infinite;
+}
+
+.sc-ph-truck-bounce {
+  animation: scPhTruckPreview 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-ph-platinum-card-preview::after,
+  .sc-ph-spy-pulse,
+  .sc-ph-truck-bounce {
+    animation: none;
+  }
+}
+
+

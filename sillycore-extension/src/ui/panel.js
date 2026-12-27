@@ -14,7 +14,15 @@ import { storage, STORAGE_MODES } from '../core/storage.js';
 import { injector } from '../core/injector.js';
 import { buildPiggybackDirective, extractPiggybackBlock, applyPiggybackPayload } from '../core/piggyback.js';
 import { searchMemoryVault, tokenizeThaiAware, MEMORY_ANCHOR_TYPES } from '../core/memorySearch.js';
-import { getLorebookDiagnostics } from '../core/lorebook.js';
+import {
+  getLorebookDiagnostics,
+  LOREBOOK_SYSTEM_MATRIX,
+  isLorebookReadEnabled,
+  runReleaseHealthCheck,
+} from '../core/lorebook.js';
+import { exportWorldToLorebook } from '../modules/worldState.js';
+import { exportRelationsToLorebook } from '../modules/relations.js';
+import { exportTimelineToLorebook } from '../modules/timeline.js';
 import { listConnectionProfiles } from '../core/apiEngine.js';
 import { eventBus } from '../core/eventBus.js';
 import { renderUpdateStripHtml, openWhatsNewModal } from './whatsNewModal.js';
@@ -27,6 +35,26 @@ import {
   handlePhase2Action,
   handlePhase2Change,
 } from './phase2Panes.js';
+import {
+  createPhase3State,
+  renderRelationsPane,
+  renderWorldPane,
+  renderProsePane,
+  handlePhase3Action,
+  handlePhase3Change,
+} from './phase3Panes.js';
+import {
+  createPhase4State,
+  renderTimelineFullPane,
+  handlePhase4Action,
+  handlePhase4Change,
+} from './phase4Panes.js';
+import {
+  createPhoneUIState,
+  renderPhonePane,
+  handlePhoneAction,
+  handlePhoneChange,
+} from './phonePane.js';
 
 const DIALOG_ID = 'sillycore-main-dialog';
 
@@ -77,12 +105,17 @@ export class SillyCorePanel {
   constructor({ getCurrentChatId }) {
     this.getCurrentChatId = getCurrentChatId || (() => 'default');
     this.activePane = 'home';
-    this.controlSubTab = 'modules'; // 'modules' | 'themes' | 'storage' | 'inspector'
+    this.controlSubTab = 'modules'; // 'modules' | 'lorebook' | 'themes' | 'storage' | 'inspector'
     this.timelineSubTab = 'search'; // 'search' | 'add'
     this.showQuickSwitches = false;
+    this.showSynergy = false;
     this.memoryQuery = '';
+    this.lorebookExportMsg = '';
     this.dialog = null;
     this.p2 = createPhase2State();
+    this.p3 = createPhase3State();
+    this.p4 = createPhase4State();
+    this.ph = createPhoneUIState();
   }
 
   open(pane = 'home') {
@@ -131,6 +164,14 @@ export class SillyCorePanel {
         this.memoryQuery = e.target.value;
         this._refreshMemoryResults();
       }
+      if (e.target.id === 'sc-wkb-search') {
+        this.p3.world.kbQuery = e.target.value;
+        this.render();
+      }
+      if (e.target.id === 'sc-tl-mem-search') {
+        this.p4.timeline.query = e.target.value;
+        this.render();
+      }
     });
   }
 
@@ -148,29 +189,34 @@ export class SillyCorePanel {
 
     const unseen = hasUnseenUpdate(settings.lastSeenVersion);
     const isHome = this.activePane === 'home';
+    const isPhoneFull = this.activePane === 'phone';
     const chatId = this.getCurrentChatId();
     const bodyHtml = await this._renderPaneBody(settings, chatId);
 
     this.dialog.innerHTML = `
       <div class="sc-modal">
-        <header class="sc-head">
-          <div class="sc-head-left">
-            ${isHome
-              ? '<span style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--sc-accent),var(--sc-accent2));display:inline-flex;align-items:center;justify-content:center;color:var(--sc-accent-fg);font-weight:800;font-size:13px;flex-shrink:0">SC</span>'
-              : '<button type="button" class="sc-icon-btn" data-sc-action="go-home" aria-label="กลับหน้าหลัก"><i class="fa-solid fa-chevron-left"></i></button>'}
-            <span class="sc-head-title">${esc(this._getPaneTitle())}</span>
-          </div>
-          <div class="sc-head-right">
-            <button type="button" class="sc-ver-btn ${unseen ? 'has-update' : ''}" data-sc-action="open-whats-new">
-              v${esc(APP_VERSION)}${unseen ? ' · ใหม่' : ''}
-            </button>
-            <button type="button" class="sc-icon-btn" data-sc-action="close-panel" aria-label="ปิดหน้าต่าง">
-              <i class="fa-solid fa-xmark"></i>
-            </button>
-          </div>
-        </header>
-        ${renderUpdateStripHtml(settings)}
-        <div class="sc-body" id="sc-panel-body">${bodyHtml}</div>
+        ${isPhoneFull
+          ? ''
+          : `
+          <header class="sc-head">
+            <div class="sc-head-left">
+              ${isHome
+                ? '<span style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--sc-accent),var(--sc-accent2));display:inline-flex;align-items:center;justify-content:center;color:var(--sc-accent-fg);font-weight:800;font-size:13px;flex-shrink:0">SC</span>'
+                : '<button type="button" class="sc-icon-btn" data-sc-action="go-home" aria-label="กลับหน้าหลัก"><i class="fa-solid fa-chevron-left"></i></button>'}
+              <span class="sc-head-title">${esc(this._getPaneTitle())}</span>
+            </div>
+            <div class="sc-head-right">
+              <button type="button" class="sc-ver-btn ${unseen ? 'has-update' : ''}" data-sc-action="open-whats-new">
+                v${esc(APP_VERSION)}${unseen ? ' · ใหม่' : ''}
+              </button>
+              <button type="button" class="sc-icon-btn" data-sc-action="close-panel" aria-label="ปิดหน้าต่าง">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </header>
+          ${renderUpdateStripHtml(settings)}
+        `}
+        <div class="sc-body ${isPhoneFull ? 'is-phone-fullbleed' : ''}" id="sc-panel-body">${bodyHtml}</div>
       </div>
     `;
   }
@@ -178,11 +224,15 @@ export class SillyCorePanel {
   async _renderPaneBody(settings, chatId) {
     if (this.activePane === 'home') return this._renderHomePane(settings);
     if (this.activePane === 'control') return this._renderControlPane(settings);
-    if (this.activePane === 'timeline') return this._renderTimelinePane(settings, chatId);
+    if (this.activePane === 'timeline') return renderTimelineFullPane(settings, chatId, this.p4);
     if (this.activePane === 'replyStudio') return renderReplyStudioPane(settings, this.p2);
     if (this.activePane === 'director') return renderDirectorPane(settings, chatId, this.p2);
-    if (this.activePane === 'enhance') return renderEnhancePane(settings);
+    if (this.activePane === 'enhance') return renderEnhancePane(settings, this.p2);
     if (this.activePane === 'npcForge') return renderNpcForgePane(settings, chatId, this.p2);
+    if (this.activePane === 'relations') return renderRelationsPane(settings, chatId, this.p3);
+    if (this.activePane === 'world') return renderWorldPane(settings, chatId, this.p3);
+    if (this.activePane === 'prose') return renderProsePane(settings, this.p3);
+    if (this.activePane === 'phone') return renderPhonePane(settings, chatId, this.ph);
     if (this.activePane === 'piggyback') return this._renderPiggybackPane(settings);
     if (this.activePane === 'roadmap') return this._renderRoadmapPane();
     return this._renderModuleDetailPane(settings, this.activePane);
@@ -241,8 +291,50 @@ export class SillyCorePanel {
       `
       : '';
 
+    const synergyLinks = [
+      settings.modules.world?.enabled && { from: 'World Atlas', to: 'ST Input & Prompt', desc: 'เดินทาง/ใช้ไอเทมใส่ช่องพิมพ์ + ฉีดพิกัดและของที่ถือ' },
+      settings.modules.relations?.enabled && { from: 'Relations Mind', to: 'Behavioral Cues', desc: 'ขั้นความสัมพันธ์ + อารมณ์ชั่วคราว + หมุดเหตุการณ์' },
+      settings.modules.timeline?.enabled && { from: 'Timeline v3', to: 'Auto-Recall & Director', desc: 'ค้นความจำไทยฟรี + ส่งปมค้างให้ Director' },
+      settings.modules.prose?.enabled && { from: 'Prose Guard', to: 'ST Chat & Prompt', desc: 'จับคำซ้ำไทยฟรี + Top-N Cap + Diff Rewriter' },
+      settings.modules.director?.enabled && { from: 'Director', to: 'Story Clock & World', desc: 'Time Skip ซิงก์เวลา/สถานที่ + คิวเหตุการณ์ล่วงหน้า' },
+      settings.modules.phone?.enabled && { from: 'Phone v2 (6 แอป)', to: 'World Bag · Timeline · Relations', desc: 'ช้อปเข้ากระเป๋า World + ปฏิทินเชื่อม Timeline + Smart Unread Injection' },
+    ].filter(Boolean);
+
+    const synergyDrawerHtml = this.showSynergy
+      ? `
+        <div class="sc-card">
+          <h3 class="sc-card-title">การเชื่อมโยงข้ามระบบที่กำลังทำงาน (${synergyLinks.length})</h3>
+          ${synergyLinks.length === 0
+            ? '<p class="sc-card-desc">ยังไม่มีโมดูลที่เชื่อมโยงกัน — เปิดสวิตช์โมดูลที่ต้องการใช้งาน</p>'
+            : synergyLinks
+                .map(
+                  (l) => `
+                <div class="sc-row">
+                  <div class="sc-row-info">
+                    <div class="sc-row-name">${esc(l.from)} → ${esc(l.to)}</div>
+                    <div class="sc-row-sub">${esc(l.desc)}</div>
+                  </div>
+                </div>
+              `
+                )
+                .join('')}
+        </div>
+      `
+      : '';
+
     return `
       <div class="sc-app-grid">${tilesHtml}</div>
+
+      <div class="sc-synergy-bar">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0">
+          <i class="fa-solid fa-link" style="color:var(--sc-accent)"></i>
+          <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">เชื่อมโยงข้ามระบบ · <strong class="sc-mono">${synergyLinks.length} ระบบ</strong></span>
+        </div>
+        <button type="button" class="sc-btn" style="min-height:30px;padding:4px 10px;font-size:11.5px" data-sc-action="toggle-synergy">
+          ${this.showSynergy ? 'ซ่อน' : 'เปิดดู'}
+        </button>
+      </div>
+      ${synergyDrawerHtml}
 
       <div class="sc-home-footer">
         <div>
@@ -250,9 +342,14 @@ export class SillyCorePanel {
           <strong style="color:var(--sc-text)" class="sc-mono">${totalTokens}t</strong> ·
           <span class="sc-mono">${esc(settings.storageMode)}</span>
         </div>
-        <button type="button" class="sc-btn" style="min-height:30px;padding:4px 10px;font-size:11.5px" data-sc-action="toggle-quick-switches">
-          ${this.showQuickSwitches ? 'ซ่อนสวิตช์' : 'สวิตช์ด่วน'}
-        </button>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button type="button" class="sc-btn" style="min-height:30px;padding:4px 9px;font-size:11px" data-sc-action="toggle-quickbar-btn">
+            Quick Select: ${settings.showQuickBar !== false ? 'เปิด' : 'ปิด'}
+          </button>
+          <button type="button" class="sc-btn" style="min-height:30px;padding:4px 10px;font-size:11.5px" data-sc-action="toggle-quick-switches">
+            ${this.showQuickSwitches ? 'ซ่อนสวิตช์' : 'สวิตช์ด่วน'}
+          </button>
+        </div>
       </div>
 
       ${quickDrawerHtml}
@@ -262,8 +359,9 @@ export class SillyCorePanel {
   async _renderControlPane(settings) {
     const subTabs = [
       { id: 'modules', label: 'โมดูล' },
-      { id: 'themes', label: 'ธีม 8 สี' },
-      { id: 'storage', label: 'Storage/API' },
+      { id: 'lorebook', label: 'Lorebook & QA' },
+      { id: 'storage', label: 'API/Tokens' },
+      { id: 'themes', label: 'ธีม' },
       { id: 'inspector', label: 'Inspector' },
     ];
 
@@ -297,11 +395,130 @@ export class SillyCorePanel {
       `;
     }
 
+    if (this.controlSubTab === 'lorebook') {
+      const diag = await getLorebookDiagnostics();
+      const chatId = this.getCurrentChatId();
+      const chatState = await storage.loadChatState(chatId);
+      const qa = await runReleaseHealthCheck(settings, chatState);
+      const lb = settings.lorebook || {};
+
+      const matrixHtml = LOREBOOK_SYSTEM_MATRIX.map((row) => {
+        const readOn = isLorebookReadEnabled(settings, row.id);
+        return `
+          <div class="sc-row">
+            <div class="sc-row-info">
+              <div class="sc-row-name">
+                ${esc(row.name)}
+                <span class="sc-mono" style="font-size:10px;margin-left:6px;color:var(--sc-accent)">
+                  ${row.canRead ? 'READ' : ''}${row.canExport ? ' + EXPORT' : ''}
+                </span>
+              </div>
+              <div class="sc-row-sub">${esc(row.readRole)}</div>
+            </div>
+            <label class="sc-switch" aria-label="เปิดปิด Lorebook ขาอ่าน ${esc(row.name)}">
+              <input type="checkbox" data-sc-change="lb-module-read" data-module="${esc(row.id)}" ${readOn ? 'checked' : ''} />
+              <span class="sc-switch-track"></span>
+            </label>
+          </div>
+        `;
+      }).join('');
+
+      const qaHtml = qa.checks
+        .map(
+          (c) => `
+          <div class="sc-row">
+            <div class="sc-row-info">
+              <div class="sc-row-name">${c.status === 'pass' ? '✓' : '⚠'} ${esc(c.label)}</div>
+              <div class="sc-row-sub">${esc(c.detail)}</div>
+            </div>
+            <span class="sc-mono" style="font-size:11px;font-weight:700;color:${c.status === 'pass' ? '#34d399' : '#fbbf24'}">${c.status === 'pass' ? 'PASS' : 'CHECK'}</span>
+          </div>
+        `
+        )
+        .join('');
+
+      return `
+        ${segBar}
+        <div class="sc-card">
+          <div class="sc-row" style="border:none;padding:0">
+            <div class="sc-row-info">
+              <div class="sc-row-name">เชื่อมโยง ST Lorebook (7 ขาอ่าน · 4 ขาส่งออก)</div>
+              <div class="sc-row-sub">${esc(diag.note)}</div>
+            </div>
+            <label class="sc-switch">
+              <input type="checkbox" data-sc-change="lb-global-toggle" ${lb.enabled !== false ? 'checked' : ''} />
+              <span class="sc-switch-track"></span>
+            </label>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+            <div>
+              <div class="sc-card-desc" style="margin-bottom:4px">Lorebook เป้าหมาย (เว้นว่าง = เล่มที่เปิดอยู่)</div>
+              <input class="sc-input" type="text" value="${esc(lb.targetWorldName || '')}" placeholder="ใช้ Lorebook ของการ์ด/แชทอัตโนมัติ" data-sc-change="lb-target-world" />
+            </div>
+            <div>
+              <div class="sc-card-desc" style="margin-bottom:4px">งบ Token อ่าน Lorebook (300–12,000t)</div>
+              <input class="sc-input" type="number" min="300" max="12000" step="200" value="${Number(lb.readTokenBudget) || 1800}" data-sc-change="lb-read-budget" />
+            </div>
+          </div>
+        </div>
+
+        <div class="sc-card">
+          <h3 class="sc-card-title">ส่งออกข้อมูลเข้า ST Lorebook (1-Click Export)</h3>
+          <p class="sc-card-desc">ส่งสถานที่จาก World Atlas, ความสัมพันธ์ Relations และ Story Arcs/Anchors จาก Timeline เข้า Lorebook (NPC Forge ส่งออกรายตัวได้ในแท็บ NPC Forge)</p>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+            <button type="button" class="sc-btn sc-btn-primary" style="justify-content:center;font-size:11.5px" data-sc-action="lb-export-world">ส่งออก World</button>
+            <button type="button" class="sc-btn sc-btn-primary" style="justify-content:center;font-size:11.5px" data-sc-action="lb-export-relations">ส่งออก Relations</button>
+            <button type="button" class="sc-btn sc-btn-primary" style="justify-content:center;font-size:11.5px" data-sc-action="lb-export-timeline">ส่งออก Timeline</button>
+          </div>
+          ${this.lorebookExportMsg ? `<div class="sc-card-desc" style="color:var(--sc-accent);margin-top:6px;font-weight:600">${esc(this.lorebookExportMsg)}</div>` : ''}
+        </div>
+
+        <div class="sc-card">
+          <h3 class="sc-card-title">สิทธิ์การอ่าน Lorebook แยกรายระบบ</h3>
+          <div>${matrixHtml}</div>
+        </div>
+
+        <div class="sc-card">
+          <div style="display:flex;justify-content:space-between;align-items:baseline">
+            <h3 class="sc-card-title">Phase 4.3 Release QA Self-Check (v${esc(APP_VERSION)})</h3>
+            <span class="sc-mono" style="font-size:12px;color:${qa.allPassed ? '#34d399' : '#fbbf24'}">${qa.passCount}/${qa.totalCount} PASS</span>
+          </div>
+          <div>${qaHtml}</div>
+        </div>
+      `;
+    }
+
     if (this.controlSubTab === 'storage') {
       const profiles = listConnectionProfiles();
       const diag = await getLorebookDiagnostics();
+      const curMaxTok = Number(settings.api?.maxTokens) || 4096;
+      const curCtxBudget = Number(settings.api?.contextTokenBudget) || 6000;
+      const presets = [2048, 4096, 8192, 16384, 32768];
       return `
         ${segBar}
+        <div class="sc-card">
+          <h3 class="sc-card-title">เพดาน Tokens สูงสุดของระบบ (Global Token Ceiling)</h3>
+          <p class="sc-card-desc">ยกเพดาน Output Max Tokens สูงสุดถึง 32,768t เพื่อให้ JSON ของ Phone, Director, Reply Studio และ NPC Forge ไม่โดนตัดกลางคัน</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div>
+              <div class="sc-card-desc" style="margin-bottom:4px">Output Max Tokens (512–32,768)</div>
+              <input class="sc-input" type="number" min="512" max="32768" step="512" value="${curMaxTok}" data-sc-change="api-max-tokens" />
+            </div>
+            <div>
+              <div class="sc-card-desc" style="margin-bottom:4px">Canon Context Budget (1,500–32,000)</div>
+              <input class="sc-input" type="number" min="1500" max="32000" step="500" value="${curCtxBudget}" data-sc-change="api-context-budget" />
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
+            ${presets
+              .map(
+                (v) =>
+                  `<button type="button" class="sc-btn ${curMaxTok === v ? 'sc-btn-primary' : ''}" style="min-height:28px;padding:3px 9px;font-size:11px" data-sc-action="set-max-tokens-preset" data-val="${v}">${v.toLocaleString()}t</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+
         <div class="sc-card">
           <h3 class="sc-card-title">โหมดจัดเก็บข้อมูล (Storage Adapter)</h3>
           <select class="sc-select" data-sc-change="storage-mode">
@@ -327,8 +544,8 @@ export class SillyCorePanel {
         <div class="sc-card">
           <div class="sc-row" style="border:none;padding:0">
             <div class="sc-row-info">
-              <div class="sc-row-name">แสดง Quick-Bar Mini HUD เหนือช่องพิมพ์แชท</div>
-              <div class="sc-row-sub">ปุ่มลัด 1 แถว (Reply / Director / Enhance / NPC / Timeline) ข้างช่องพิมพ์ของ ST</div>
+              <div class="sc-row-name">แสดง Quick Select Bar (กล่องลัดเหนือช่องแชท)</div>
+              <div class="sc-row-sub">เปิด/ปิดแถบปุ่มลัด 1 แถวที่วางอยู่เหนือช่องพิมพ์ของ SillyTavern</div>
             </div>
             <label class="sc-switch" aria-label="เปิดปิด Quick-Bar">
               <input type="checkbox" data-sc-change="quickbar-toggle" ${settings.showQuickBar !== false ? 'checked' : ''} />
@@ -391,6 +608,18 @@ export class SillyCorePanel {
 
     return `
       ${segBar}
+      <div class="sc-card">
+        <div class="sc-row" style="border:none;padding:0">
+          <div class="sc-row-info">
+            <div class="sc-row-name">แถบ Quick Select เหนือช่องแชท</div>
+            <div class="sc-row-sub">เปิด/ปิดกล่องปุ่มลัดเหนือช่องพิมพ์ของ SillyTavern (ปิดได้ทันที)</div>
+          </div>
+          <label class="sc-switch" aria-label="เปิดปิดแถบ Quick Select">
+            <input type="checkbox" data-sc-change="quickbar-toggle" ${settings.showQuickBar !== false ? 'checked' : ''} />
+            <span class="sc-switch-track"></span>
+          </label>
+        </div>
+      </div>
       <div class="sc-card">
         <h3 class="sc-card-title">เปิด-ปิด &amp; เลือกโหมด 9 โมดูล</h3>
         <div>${modulesHtml}</div>
@@ -590,6 +819,42 @@ export class SillyCorePanel {
     ) {
       return;
     }
+    if (
+      await handlePhase3Action({
+        action,
+        dataset,
+        dialog: this.dialog,
+        p3: this.p3,
+        chatId: this.getCurrentChatId(),
+        render: () => this.render(),
+      })
+    ) {
+      return;
+    }
+    if (
+      await handlePhase4Action({
+        action,
+        dataset,
+        dialog: this.dialog,
+        p4: this.p4,
+        chatId: this.getCurrentChatId(),
+        render: () => this.render(),
+      })
+    ) {
+      return;
+    }
+    if (
+      await handlePhoneAction({
+        action,
+        dataset,
+        dialog: this.dialog,
+        phState: this.ph,
+        chatId: this.getCurrentChatId(),
+        render: () => this.render(),
+      })
+    ) {
+      return;
+    }
     if (action === 'close-panel') this.close();
     if (action === 'go-home') {
       this.activePane = 'home';
@@ -601,6 +866,10 @@ export class SillyCorePanel {
     }
     if (action === 'toggle-quick-switches') {
       this.showQuickSwitches = !this.showQuickSwitches;
+      this.render();
+    }
+    if (action === 'toggle-synergy') {
+      this.showSynergy = !this.showSynergy;
       this.render();
     }
     if (action === 'control-subtab' && dataset.subtab) {
@@ -617,6 +886,44 @@ export class SillyCorePanel {
     }
     if (action === 'dismiss-whats-new') {
       storage.markVersionSeen(APP_VERSION);
+      this.render();
+    }
+    if (action === 'toggle-quickbar-btn') {
+      const settings = storage.getGlobalSettings();
+      const nextShow = settings.showQuickBar === false;
+      storage.saveGlobalSettings({ showQuickBar: nextShow });
+      eventBus.emit('module:toggled', { moduleId: 'quickBar', enabled: nextShow });
+      this.render();
+    }
+    if (action === 'set-max-tokens-preset' && dataset.val) {
+      const settings = storage.getGlobalSettings();
+      const val = Math.max(512, Math.min(32768, Number(dataset.val) || 4096));
+      storage.saveGlobalSettings({ api: { ...(settings.api || {}), maxTokens: val } });
+      this.render();
+    }
+    if (action === 'lb-export-world' || action === 'lb-export-relations' || action === 'lb-export-timeline') {
+      const settings = storage.getGlobalSettings();
+      const chatId = this.getCurrentChatId();
+      const chatState = await storage.loadChatState(chatId);
+      const targetWorld = settings.lorebook?.targetWorldName || '';
+      try {
+        let res;
+        if (action === 'lb-export-world') res = await exportWorldToLorebook(chatState.world, targetWorld);
+        else if (action === 'lb-export-relations') res = await exportRelationsToLorebook(chatState.relations, targetWorld);
+        else res = await exportTimelineToLorebook(chatState.timeline, targetWorld);
+        this.lorebookExportMsg = res.message;
+        if (res.mode === 'portable_json' && res.fallbackJson && typeof Blob !== 'undefined') {
+          const blob = new Blob([JSON.stringify(res.fallbackJson, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${res.worldName || 'SillyCore_Lore'}.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+      } catch (err) {
+        this.lorebookExportMsg = `ส่งออกไม่สำเร็จ: ${err?.message || err}`;
+      }
       this.render();
     }
     if (action === 'set-theme' && dataset.theme) {
@@ -667,8 +974,17 @@ export class SillyCorePanel {
     }
   }
 
-  _handleChange(changeType, el) {
+  async _handleChange(changeType, el) {
     if (handlePhase2Change({ changeType, el, p2: this.p2, render: () => this.render() })) {
+      return;
+    }
+    if (await handlePhase3Change({ changeType, el, p3: this.p3, chatId: this.getCurrentChatId(), render: () => this.render() })) {
+      return;
+    }
+    if (await handlePhase4Change({ changeType, el, chatId: this.getCurrentChatId(), render: () => this.render() })) {
+      return;
+    }
+    if (await handlePhoneChange({ changeType, el, chatId: this.getCurrentChatId(), render: () => this.render() })) {
       return;
     }
     const settings = storage.getGlobalSettings();
@@ -685,6 +1001,40 @@ export class SillyCorePanel {
       settings.modules[modId].mode = el.value;
       storage.saveGlobalSettings({ modules: settings.modules });
       eventBus.emit('module:toggled', { moduleId: modId, ...settings.modules[modId] });
+      this.render();
+    }
+    if (changeType === 'quickbar-toggle') {
+      const nextShow = Boolean(el.checked);
+      storage.saveGlobalSettings({ showQuickBar: nextShow });
+      eventBus.emit('module:toggled', { moduleId: 'quickBar', enabled: nextShow });
+      this.render();
+    }
+    if (changeType === 'api-max-tokens') {
+      const val = Math.max(512, Math.min(32768, Number(el.value) || 4096));
+      storage.saveGlobalSettings({ api: { ...(settings.api || {}), maxTokens: val } });
+      this.render();
+    }
+    if (changeType === 'api-context-budget') {
+      const val = Math.max(1500, Math.min(32000, Number(el.value) || 6000));
+      storage.saveGlobalSettings({ api: { ...(settings.api || {}), contextTokenBudget: val } });
+      this.render();
+    }
+    if (changeType === 'lb-global-toggle') {
+      storage.saveGlobalSettings({ lorebook: { ...(settings.lorebook || {}), enabled: Boolean(el.checked) } });
+      this.render();
+    }
+    if (changeType === 'lb-target-world') {
+      storage.saveGlobalSettings({ lorebook: { ...(settings.lorebook || {}), targetWorldName: String(el.value || '').trim() } });
+      this.render();
+    }
+    if (changeType === 'lb-read-budget') {
+      const val = Math.max(300, Math.min(12000, Number(el.value) || 1800));
+      storage.saveGlobalSettings({ lorebook: { ...(settings.lorebook || {}), readTokenBudget: val } });
+      this.render();
+    }
+    if (changeType === 'lb-module-read' && el.dataset.module) {
+      const nextMap = { ...(settings.lorebook?.readByModule || {}), [el.dataset.module]: Boolean(el.checked) };
+      storage.saveGlobalSettings({ lorebook: { ...(settings.lorebook || {}), readByModule: nextMap } });
       this.render();
     }
     if (changeType === 'storage-mode') {

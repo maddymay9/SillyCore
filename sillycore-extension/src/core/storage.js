@@ -49,8 +49,23 @@ export function createDefaultGlobalSettings() {
       bgApiUrl: '',
       bgApiKey: '',
       bgModel: '',
-      maxTokens: 1200,
+      maxTokens: 4096, // User-configurable ceiling up to 32768
+      contextTokenBudget: 6000, // Shared Canon/Context budget (1500-32000)
       temperature: 0.4,
+    },
+    lorebook: {
+      enabled: true,
+      targetWorldName: '', // '' or '__active__' uses Character/Chat active Lorebook
+      readTokenBudget: 1800, // 300-12000
+      readByModule: {
+        phone: true,
+        replyStudio: true,
+        director: true,
+        npcForge: true,
+        world: true,
+        relations: true,
+        timeline: true,
+      },
     },
     piggyback: {
       stripFromChat: true,
@@ -64,11 +79,65 @@ export function createDefaultGlobalSettings() {
       recallTopK: 6,
       includeHiddenArchive: true,
     },
+    replyStudio: {
+      count: 4,
+      tokens: 150,
+      perspective: 'first',
+      customStyles: '',
+      scanDepth: 6,
+      voiceSamples: 5,
+    },
+    director: {
+      mode: 'inject', // 'event' | 'general' | 'inject' | 'custom' | 'plot_push'
+      pov: 'user', // 'user' | 'char' | 'god'
+      timeskip: true,
+      scanDepth: 15,
+      count: 4,
+      maxTokens: 4096,
+      length: 'medium', // 'short' | 'medium' | 'long' | 'epic' | 'custom'
+      lengthCustom: '',
+      customText: '',
+      includeTimelineHooks: true,
+    },
     enhance: {
-      presetId: 'slow_burn',
+      presetId: 'slow_burn', // 'none' | 'slow_burn' | 'high_drama' | 'mystery' | 'action' | 'slice_of_life'
+      focusTargets: ['emotion', 'sensory'],
       supportsCoT: false,
-      thinkDepth: 'normal',
+      thinkDepth: 'normal', // 'light' | 'normal' | 'deep' | 'extreme'
+      autoClear: false,
       customNote: '',
+      presetName: '',
+      presetModules: [],
+    },
+    npcForge: {
+      count: 2,
+      scanDepth: 12,
+      spawnStyle: 'ai', // 'ai' | 'custom'
+      spawnText: '',
+      loreTarget: '', // '' | '__active__' | bookName
+    },
+    relations: {
+      scanDepth: 6,
+      maxDelta: 120,
+      focusChar: '',
+    },
+    world: {
+      scanDepth: 10,
+    },
+    prose: {
+      scanDepth: 8,
+      topNCap: 6,
+      autoScanEnabled: true,
+      autoScanFreq: 3,
+      autoApplyEnabled: false,
+      autoApplyThreshold: 3,
+      coolingTurns: 5,
+      bannedPermanent: [
+        { phrase: 'ขบกรามแน่น', alt: 'แสดงความตึงผ่านจังหวะหยุดนิ่งหรือน้ำเสียงแทน' },
+        { phrase: 'ลมหายใจอุ่นร้อน', alt: 'บรรยายระยะใกล้หรือบรรยากาศรอบตัวแทน' },
+      ],
+      coolingPool: [],
+      whitelist: [],
     },
     modules: buildDefaultModuleStates(),
   };
@@ -91,6 +160,7 @@ export function createDefaultChatState(chatId = 'default') {
       hiddenRanges: [],
     },
     directorBeats: [],
+    directorHistory: [],
     world: {
       liveScene: {
         location: '',
@@ -105,12 +175,35 @@ export function createDefaultChatState(chatId = 'default') {
       history: [],
     },
     phone: {
+      ownerName: 'คุณ',
       rooms: [],
+      searchHistory: [],
       feed: [],
-      shopping: [],
-      notes: [],
-      bank: [],
+      shopCatalog: [],
+      orders: [],
+      bank: {
+        accountName: 'บัญชีหลัก',
+        currency: '฿',
+        balance: 5000,
+        cardLast4: '4092',
+        transactions: [],
+      },
       calendar: [],
+      config: {
+        smartUnreadInjection: true,
+        injectUnreadChats: true,
+        injectUpcomingCalendar: true,
+        injectRecentFeed: true,
+        injectRecentShopBank: true,
+        tokenBudget: 320,
+        aiMaxTokens: 4096,
+        contextTokenBudget: 6000,
+        scanDepth: 8,
+        useDesc: true,
+        useLorebook: true,
+        autoSyncBagOnBuy: true,
+        autoSyncTimelineOnEvent: true,
+      },
     },
     prose: {
       bannedPermanent: [],
@@ -239,9 +332,23 @@ class SillyCoreStorageAdapter {
       ...defaults,
       ...(saved || {}),
       api: { ...defaults.api, ...(saved?.api || {}) },
+      lorebook: {
+        ...defaults.lorebook,
+        ...(saved?.lorebook || {}),
+        readByModule: {
+          ...defaults.lorebook.readByModule,
+          ...(saved?.lorebook?.readByModule || {}),
+        },
+      },
       piggyback: { ...defaults.piggyback, ...(saved?.piggyback || {}) },
       memory: { ...defaults.memory, ...(saved?.memory || {}) },
+      replyStudio: { ...defaults.replyStudio, ...(saved?.replyStudio || {}) },
+      director: { ...defaults.director, ...(saved?.director || {}) },
       enhance: { ...defaults.enhance, ...(saved?.enhance || {}) },
+      npcForge: { ...defaults.npcForge, ...(saved?.npcForge || {}) },
+      relations: { ...defaults.relations, ...(saved?.relations || {}) },
+      world: { ...defaults.world, ...(saved?.world || {}) },
+      prose: { ...defaults.prose, ...(saved?.prose || {}) },
       modules: { ...defaults.modules, ...(saved?.modules || {}) },
     };
 

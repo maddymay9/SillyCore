@@ -8,9 +8,13 @@ import { storage } from './src/core/storage.js';
 import { eventBus } from './src/core/eventBus.js';
 import { injector } from './src/core/injector.js';
 import { buildPiggybackDirective, extractPiggybackBlock, applyPiggybackPayload } from './src/core/piggyback.js';
-import { buildAutoRecallContext } from './src/core/memorySearch.js';
-import { syncEnhanceInjection } from './src/modules/enhance.js';
+import { syncEnhanceInjection, handleEnhanceAutoClear } from './src/modules/enhance.js';
 import { tickBeatQueue } from './src/modules/director.js';
+import { syncRelationsInjection, tickAllActiveMoods } from './src/modules/relations.js';
+import { syncWorldInjection } from './src/modules/worldState.js';
+import { syncProseInjection, tickProseCoolingPool } from './src/modules/prose.js';
+import { syncTimelineInjection } from './src/modules/timeline.js';
+import { syncPhoneInjection } from './src/modules/phone.js';
 import { SillyCorePanel } from './src/ui/panel.js';
 import { SillyCoreQuickBar } from './src/ui/quickBar.js';
 
@@ -26,8 +30,9 @@ function getCurrentChatId() {
   return ctx?.chatId || ctx?.getCurrentChatId?.() || 'default';
 }
 
-function syncAllDirectives() {
+async function syncAllDirectives() {
   const settings = storage.getGlobalSettings();
+  const chatId = getCurrentChatId();
 
   // 1. Piggyback Sync
   const pb = buildPiggybackDirective(settings.modules, settings.piggyback);
@@ -43,7 +48,18 @@ function syncAllDirectives() {
     enhanceConfig: settings.enhance,
   });
 
-  // 3. Refresh Quick-Bar Mini HUD
+  // 3. Phase 3 Stateful Directives (Relations Cues + World State + Prose Top-N Cap)
+  await syncRelationsInjection(chatId, { enabled: Boolean(settings.modules.relations?.enabled) });
+  await syncWorldInjection(chatId, { enabled: Boolean(settings.modules.world?.enabled) });
+  syncProseInjection({
+    enabled: Boolean(settings.modules.prose?.enabled),
+    proseConfig: settings.prose,
+  });
+
+  // 4. Phase 4.2 Phone Smart Unread Injection
+  await syncPhoneInjection(chatId, { enabled: Boolean(settings.modules.phone?.enabled) });
+
+  // 5. Refresh Quick-Bar Mini HUD
   _quickBar?.sync();
 }
 
@@ -57,30 +73,13 @@ async function syncAutoMemoryRecall() {
   const ctx = getContext();
   const chat = Array.isArray(ctx?.chat) ? ctx.chat : [];
   const recentText = chat
+    .filter((m) => m && !m.is_system)
     .slice(-3)
     .map((m) => m?.mes || '')
     .join('\n');
 
   const chatId = getCurrentChatId();
-  const chatState = await storage.loadChatState(chatId);
-  const hidden = settings.memory.includeHiddenArchive ? await storage.getHiddenArchive(chatId) : [];
-
-  const corpus = [
-    ...(chatState.timeline?.anchors || []),
-    ...hidden.map((h) => ({ ...h, source: 'hidden_archive', type: 'milestone' })),
-  ];
-
-  const recall = buildAutoRecallContext(recentText, corpus, {
-    tokenBudget: settings.memory.recallTokenBudget,
-    topK: settings.memory.recallTopK,
-    includeHidden: settings.memory.includeHiddenArchive,
-  });
-
-  injector.setModulePrompt('timeline_recall', recall.text, {
-    enabled: Boolean(recall.text),
-    depth: 2,
-    label: 'Timeline Zero-Cost Recall',
-  });
+  await syncTimelineInjection(chatId, { enabled: true, recentText });
   _quickBar?.sync();
 }
 
@@ -124,6 +123,29 @@ async function handleAssistantMessage(messageIndex) {
     await tickBeatQueue(chatId, true);
   }
 
+  // 3. Enhance Auto-Clear (1-turn one-shot directive)
+  if (settings.modules.enhance?.enabled && settings.enhance?.autoClear) {
+    handleEnhanceAutoClear(settings.enhance);
+  }
+
+  // 4. Prose v2 Cooling Pool countdown ticker
+  if (settings.modules.prose?.enabled && settings.prose?.coolingPool?.length) {
+    const nextProse = tickProseCoolingPool(settings.prose);
+    storage.saveGlobalSettings({ prose: nextProse });
+  }
+
+  // 5. Relations v3.5 Active Temporary Moods turn decay
+  if (settings.modules.relations?.enabled) {
+    const chatState = await storage.loadChatState(chatId);
+    const ticked = tickAllActiveMoods(chatState.relations?.npcs || {});
+    if (ticked.changed) {
+      chatState.relations.npcs = ticked.npcs;
+      await storage.saveChatState(chatId, chatState);
+    }
+  }
+
+  // 6. Re-sync Relations, World, Prose & Auto-Recall directives after Piggyback updates
+  await syncAllDirectives();
   await syncAutoMemoryRecall();
 }
 

@@ -14,14 +14,18 @@ import {
   ListChecks,
   Sliders,
   X,
-  Search,
-  Pin,
   Play,
   RotateCcw,
   Upload,
   ShieldAlert,
   Check,
   Monitor,
+  Link2,
+  BookOpen,
+  Download,
+  CheckCircle2,
+  AlertTriangle,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   APP_VERSION,
@@ -39,22 +43,34 @@ import {
   extractPiggybackBlock,
   applyPiggybackPayload,
 } from '../sillycore-extension/src/core/piggyback.js';
-import {
-  MEMORY_ANCHOR_TYPES,
-  searchMemoryVault,
-  tokenizeThaiAware,
-  buildAutoRecallContext,
-} from '../sillycore-extension/src/core/memorySearch.js';
+import { tokenizeThaiAware } from '../sillycore-extension/src/core/memorySearch.js';
 import { inspectLegacyTavernHelperJson } from '../sillycore-extension/src/core/migration.js';
+import {
+  LOREBOOK_SYSTEM_MATRIX,
+  isLorebookReadEnabled,
+  runReleaseHealthCheck,
+} from '../sillycore-extension/src/core/lorebook.js';
 import {
   createDefaultEnhanceConfig,
   syncEnhanceInjection,
 } from '../sillycore-extension/src/modules/enhance.js';
 import {
-  INITIAL_DEMO_MEMORIES,
+  buildRelationsBehavioralDirective,
+  exportRelationsToLorebook,
+} from '../sillycore-extension/src/modules/relations.js';
+import {
+  buildWorldStateDirective,
+  exportWorldToLorebook,
+} from '../sillycore-extension/src/modules/worldState.js';
+import { createDefaultProseConfig, syncProseInjection } from '../sillycore-extension/src/modules/prose.js';
+import {
+  buildTimelineDirective,
+  exportTimelineToLorebook,
+} from '../sillycore-extension/src/modules/timeline.js';
+import { buildPhoneDirective } from '../sillycore-extension/src/modules/phone.js';
+import {
   SAMPLE_PIGGYBACK_REPLY,
   SAMPLE_LEGACY_TH_EXPORT,
-  type DemoAnchor,
 } from './workbench/demoData';
 import { WhatsNewDialog } from './workbench/WhatsNewDialog';
 import {
@@ -63,6 +79,21 @@ import {
   EnhancePreviewPane,
   NpcForgePreviewPane,
 } from './workbench/Phase2PreviewPanes';
+import {
+  RelationsPreviewPane,
+  WorldStatePreviewPane,
+  ProseGuardPreviewPane,
+  createInitialDemoRelations,
+  createInitialDemoWorld,
+} from './workbench/Phase3PreviewPanes';
+import {
+  TimelineFullPreviewPane,
+  createInitialDemoTimelineState,
+} from './workbench/Phase4PreviewPanes';
+import {
+  PhonePreviewPane,
+  createInitialDemoPhoneState,
+} from './workbench/Phase4PhonePreview';
 
 const THEME_SWATCHES = [
   { id: 'slate', label: 'Slate', color: '#38bdf8' },
@@ -125,29 +156,83 @@ export default function App() {
   const [activePane, setActivePane] = useState<string>('home');
   const [viewFrame, setViewFrame] = useState<'mobile' | 'desktop'>('desktop');
   const [showQuickSwitches, setShowQuickSwitches] = useState(false);
+  const [showSynergy, setShowSynergy] = useState(false);
 
   // Sub-tabs (zero endless scrolling)
-  const [controlSubTab, setControlSubTab] = useState<'modules' | 'themes' | 'storage' | 'inspector' | 'import'>('modules');
-  const [timelineSubTab, setTimelineSubTab] = useState<'search' | 'recall' | 'add'>('search');
+  const [controlSubTab, setControlSubTab] = useState<'modules' | 'themes' | 'storage' | 'lorebook' | 'inspector' | 'import'>('modules');
   const [piggybackSubTab, setPiggybackSubTab] = useState<'directive' | 'simulator'>('simulator');
 
-  // Interactive engine state
-  const [memories, setMemories] = useState<DemoAnchor[]>(INITIAL_DEMO_MEMORIES);
-  const [memQuery, setMemQuery] = useState('สัญญา วันเกิด นาฬิกาพก');
-  const [memFilter, setMemFilter] = useState('all');
-  const [newAncType, setNewAncType] = useState<DemoAnchor['type']>('promise');
-  const [newAncText, setNewAncText] = useState('');
-  const [tokenBudget, setTokenBudget] = useState(480);
+  // Interactive engine state (Phase 4.1 Timeline v3 Full State)
+  const initialTl = useMemo(() => createInitialDemoTimelineState(), []);
+  const [demoTimeline, setDemoTimeline] = useState<any>(() => initialTl.timeline);
+  const [demoHiddenArchive, setDemoHiddenArchive] = useState<any[]>(() => initialTl.hiddenArchive);
+  const [demoSimChat, setDemoSimChat] = useState<any[]>(() => initialTl.simulatedChat);
 
   const [pbInput, setPbInput] = useState(SAMPLE_PIGGYBACK_REPLY);
   const [pbSwipeId, setPbSwipeId] = useState(0);
   const [pbResult, setPbResult] = useState<any>(null);
   const [legacyReport, setLegacyReport] = useState<any>(null);
+  const [qaReport, setQaReport] = useState<any>(null);
+  const [lorebookExportMsg, setLorebookExportMsg] = useState('');
 
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [chatDraft, setChatDraft] = useState('');
+  const [demoRelations, setDemoRelations] = useState<Record<string, any>>(() => createInitialDemoRelations());
+  const [demoWorld, setDemoWorld] = useState<any>(() => createInitialDemoWorld());
+  const [demoStoryClock, setDemoStoryClock] = useState<any>({
+    date: 'วันศุกร์ที่ 14 พ.ย.',
+    time: '20:30 น.',
+    dayCount: 3,
+    location: 'บ้านทาวน์เฮ้าส์ › ชั้น 1 › ห้องครัว',
+  });
+  const [demoPhone, setDemoPhone] = useState<any>(() => createInitialDemoPhoneState());
   const [injectionSnapshot, setInjectionSnapshot] = useState(() => injector.getSnapshot());
+
+  useEffect(() => {
+    let alive = true;
+    runReleaseHealthCheck(settings, {
+      phone: demoPhone,
+      world: demoWorld,
+      relations: demoRelations,
+      timeline: demoTimeline,
+    }).then((report) => {
+      if (alive) setQaReport(report);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [settings, demoPhone, demoWorld, demoRelations, demoTimeline]);
+
+  const toggleQuickBar = (nextVisible?: boolean) => {
+    const val = typeof nextVisible === 'boolean' ? nextVisible : settings.showQuickBar === false;
+    const next = storage.saveGlobalSettings({ showQuickBar: val });
+    setSettings({ ...next });
+    showToast(val ? 'เปิดแถบ Quick Select เหนือช่องแชทแล้ว' : 'ซ่อนแถบ Quick Select แล้ว — เปิดคืนได้ในหน้า Home หรือ Settings');
+  };
+
+  const handleExportToLorebook = async (kind: 'world' | 'relations' | 'timeline') => {
+    const targetName = settings.lorebook?.targetWorldName || '';
+    const res =
+      kind === 'world'
+        ? await exportWorldToLorebook(demoWorld, targetName)
+        : kind === 'relations'
+          ? await exportRelationsToLorebook(demoRelations, targetName)
+          : await exportTimelineToLorebook(demoTimeline, targetName);
+    setLorebookExportMsg(res.message);
+    showToast(res.message);
+    if (res.ok && res.fallbackJson && res.mode === 'portable_json') {
+      const blob = new Blob([JSON.stringify(res.fallbackJson, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${res.worldName || `SillyCore_${kind}`}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+  };
 
   // Sync live SillyCore Injector
   useEffect(() => {
@@ -159,15 +244,16 @@ export default function App() {
     });
 
     if (settings.modules.timeline?.enabled) {
-      const recall = buildAutoRecallContext(memQuery || 'สัญญา คาเฟ่ ธุรกิจ', memories, {
-        tokenBudget,
-        topK: 4,
+      const tlBuilt = buildTimelineDirective(demoTimeline, 'สัญญา คาเฟ่ ธุรกิจ นาฬิกาพก', demoHiddenArchive, {
+        tokenBudget: demoTimeline.config?.tokenBudget || 520,
+        topK: 5,
         includeHidden: true,
+        includeActiveArcs: demoTimeline.config?.includeActiveArcs !== false,
       });
-      injector.setModulePrompt('timeline_recall', recall.text, {
-        enabled: Boolean(recall.text),
+      injector.setModulePrompt('timeline_recall', tlBuilt.text, {
+        enabled: Boolean(tlBuilt.text),
         depth: 2,
-        label: 'Timeline Zero-Cost Recall',
+        label: `Timeline v3 (${tlBuilt.activeArcCount} Arcs · ${tlBuilt.recalledCount} Recall)`,
       });
     } else {
       injector.clearModulePrompt('timeline_recall');
@@ -178,18 +264,47 @@ export default function App() {
       enhanceConfig: settings.enhance || createDefaultEnhanceConfig(),
     });
 
-    if (settings.modules.prose?.enabled) {
-      injector.setModulePrompt(
-        'prose',
-        '[Prose Variety Guide — Top Hot Phrases]\nหลีกเลี่ยงคำซ้ำ: "ขบกรามแน่น", "ลมหายใจอุ่นร้อน" — เน้นภาษากายและบรรยากาศแทน',
-        { enabled: true, depth: 2, label: 'Prose Guard (Top-N Cap)' }
-      );
+    // Phase 3 live directive syncs (Relations v3, World State v3, Prose v2)
+    if (settings.modules.relations?.enabled) {
+      const relBuilt = buildRelationsBehavioralDirective(demoRelations);
+      injector.setModulePrompt('relations', relBuilt.text, {
+        enabled: Boolean(relBuilt.text),
+        depth: 2,
+        label: `Relations Cues (${relBuilt.activeCount})`,
+      });
     } else {
-      injector.clearModulePrompt('prose');
+      injector.clearModulePrompt('relations');
+    }
+
+    if (settings.modules.world?.enabled) {
+      const worldBuilt = buildWorldStateDirective(demoWorld, demoStoryClock);
+      injector.setModulePrompt('world', worldBuilt.text, {
+        enabled: Boolean(worldBuilt.text),
+        depth: 2,
+        label: `World State (Live + ${worldBuilt.activeKbCount} KB)`,
+      });
+    } else {
+      injector.clearModulePrompt('world');
+    }
+
+    syncProseInjection({
+      enabled: Boolean(settings.modules.prose?.enabled),
+      proseConfig: settings.prose || createDefaultProseConfig(),
+    });
+
+    if (settings.modules.phone?.enabled) {
+      const phBuilt = buildPhoneDirective(demoPhone, demoStoryClock);
+      injector.setModulePrompt('phone', phBuilt.text, {
+        enabled: Boolean(phBuilt.text),
+        depth: 2,
+        label: `Phone Smart Unread (${phBuilt.itemCount} รายการ)`,
+      });
+    } else {
+      injector.clearModulePrompt('phone');
     }
 
     setInjectionSnapshot(injector.getSnapshot());
-  }, [settings.modules, settings.piggyback, settings.enhance, memories, memQuery, tokenBudget]);
+  }, [settings.modules, settings.piggyback, settings.enhance, settings.prose, demoTimeline, demoHiddenArchive, demoRelations, demoWorld, demoPhone, demoStoryClock]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -232,21 +347,6 @@ export default function App() {
     setWhatsNewOpen(false);
   };
 
-  const segmentedTokens = useMemo(() => tokenizeThaiAware(memQuery), [memQuery]);
-  const memoryHits = useMemo(() => {
-    const corpus = memFilter === 'hidden' ? memories.filter((m) => m.source === 'hidden_archive') : memories;
-    return searchMemoryVault(memQuery, corpus, {
-      topK: 10,
-      filterType: memFilter === 'hidden' ? 'all' : memFilter,
-      includeHidden: true,
-    });
-  }, [memQuery, memFilter, memories]);
-
-  const autoRecall = useMemo(
-    () => buildAutoRecallContext(memQuery || 'สัญญา คาเฟ่ ธุรกิจ', memories, { tokenBudget, topK: 5, includeHidden: true }),
-    [memQuery, memories, tokenBudget]
-  );
-
   const pbDirective = useMemo(() => buildPiggybackDirective(settings.modules, settings.piggyback), [settings.modules, settings.piggyback]);
 
   const handleRunPiggyback = async () => {
@@ -262,7 +362,7 @@ export default function App() {
       applied = res.applied;
       const anchors = extracted.parsed?.timeline?.anchors;
       if (Array.isArray(anchors)) {
-        const added: DemoAnchor[] = anchors
+        const added = anchors
           .filter((a: any) => a?.text)
           .map((a: any) => ({
             id: `pb_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
@@ -275,33 +375,13 @@ export default function App() {
             pinned: false,
             source: 'anchor',
           }));
-        if (added.length) setMemories((prev) => [...added, ...prev]);
+        if (added.length) {
+          setDemoTimeline((prev: any) => ({ ...prev, anchors: [...added, ...(prev.anchors || [])] }));
+        }
       }
       showToast(`อัปเดตสำเร็จ: ${applied.join(', ')} (swipe ${pbSwipeId})`);
     }
     setPbResult({ ...extracted, applied, swipeId: pbSwipeId });
-  };
-
-  const handleAddMemory = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newAncText.trim()) return;
-    setMemories((prev) => [
-      {
-        id: `anc_${Date.now()}`,
-        type: newAncType,
-        text: newAncText.trim(),
-        importance: 3,
-        status: 'open',
-        storyDate: 'บันทึกเอง',
-        tags: tokenizeThaiAware(newAncText).slice(0, 5),
-        pinned: true,
-        source: 'anchor',
-      },
-      ...prev,
-    ]);
-    setNewAncText('');
-    setTimelineSubTab('search');
-    showToast('บันทึกความทรงจำใหม่แล้ว');
   };
 
   const handleLegacyFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -373,66 +453,68 @@ export default function App() {
           backdropFilter: 'blur(22px) saturate(145%)',
         }}
       >
-        {/* Compact 54px Single-Row Header */}
-        <header
-          className="flex items-center justify-between gap-2 px-3.5 shrink-0 border-b sc-hairline"
-          style={{ minHeight: 54, background: 'var(--sc-card)' }}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            {activePane === 'home' ? (
-              <span
-                className="w-7 h-7 rounded-lg inline-flex items-center justify-center font-extrabold text-xs shrink-0"
+        {/* Compact 54px Single-Row Header (Hidden in Full-Bleed Phone Mode) */}
+        {activePane !== 'phone' && (
+          <header
+            className="flex items-center justify-between gap-2 px-3.5 shrink-0 border-b sc-hairline"
+            style={{ minHeight: 54, background: 'var(--sc-card)' }}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              {activePane === 'home' ? (
+                <span
+                  className="w-7 h-7 rounded-lg inline-flex items-center justify-center font-extrabold text-xs shrink-0"
+                  style={{
+                    background: 'linear-gradient(135deg, var(--sc-accent), var(--sc-accent2))',
+                    color: 'var(--sc-accent-fg)',
+                  }}
+                >
+                  SC
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setActivePane('home')}
+                  aria-label="กลับหน้าหลัก"
+                  className="w-9 h-9 rounded-xl inline-flex items-center justify-center border sc-hairline cursor-pointer shrink-0"
+                  style={{ background: 'var(--sc-card)' }}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              )}
+              <span className="font-bold text-[15.5px] tracking-tight truncate">{paneTitle}</span>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setWhatsNewOpen(true)}
+                className="h-8 px-2.5 rounded-lg border font-mono-tabular text-[11.5px] font-semibold cursor-pointer whitespace-nowrap"
                 style={{
-                  background: 'linear-gradient(135deg, var(--sc-accent), var(--sc-accent2))',
-                  color: 'var(--sc-accent-fg)',
+                  background: 'var(--sc-card)',
+                  borderColor: unseen ? 'var(--sc-accent)' : 'var(--sc-border)',
+                  color: unseen ? 'var(--sc-accent)' : 'var(--sc-text-muted)',
                 }}
               >
-                SC
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setActivePane('home')}
-                aria-label="กลับหน้าหลัก"
-                className="w-9 h-9 rounded-xl inline-flex items-center justify-center border sc-hairline cursor-pointer shrink-0"
-                style={{ background: 'var(--sc-card)' }}
-              >
-                <ChevronLeft className="w-4 h-4" />
+                v{APP_VERSION}
+                {unseen ? ' · ใหม่' : ''}
               </button>
-            )}
-            <span className="font-bold text-[15.5px] tracking-tight truncate">{paneTitle}</span>
-          </div>
+              {activePane !== 'home' && (
+                <button
+                  type="button"
+                  onClick={() => setActivePane('home')}
+                  aria-label="กลับหน้าแอป"
+                  className="w-8 h-8 rounded-lg border sc-hairline inline-flex items-center justify-center cursor-pointer"
+                  style={{ background: 'var(--sc-card)' }}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </header>
+        )}
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setWhatsNewOpen(true)}
-              className="h-8 px-2.5 rounded-lg border font-mono-tabular text-[11.5px] font-semibold cursor-pointer whitespace-nowrap"
-              style={{
-                background: 'var(--sc-card)',
-                borderColor: unseen ? 'var(--sc-accent)' : 'var(--sc-border)',
-                color: unseen ? 'var(--sc-accent)' : 'var(--sc-text-muted)',
-              }}
-            >
-              v{APP_VERSION}
-              {unseen ? ' · ใหม่' : ''}
-            </button>
-            {activePane !== 'home' && (
-              <button
-                type="button"
-                onClick={() => setActivePane('home')}
-                aria-label="กลับหน้าแอป"
-                className="w-8 h-8 rounded-lg border sc-hairline inline-flex items-center justify-center cursor-pointer"
-                style={{ background: 'var(--sc-card)' }}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </header>
-
-        {/* Slim 1-Line Unseen Update Strip */}
-        {unseen && (
+        {/* Slim 1-Line Unseen Update Strip (Hidden in Full-Bleed Phone Mode) */}
+        {unseen && activePane !== 'phone' && (
           <div
             className="flex items-center justify-between gap-2 px-3.5 py-2 border-b sc-hairline shrink-0 text-xs"
             style={{ background: 'var(--sc-surface-alt)' }}
@@ -456,8 +538,14 @@ export default function App() {
           </div>
         )}
 
-        {/* Scrollable Modal Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* Scrollable Modal Body (Edge-to-Edge Full-Bleed in Phone Mode) */}
+        <div
+          className={
+            activePane === 'phone'
+              ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
+              : 'flex-1 overflow-y-auto p-4 space-y-4'
+          }
+        >
           {/* ─── HOME: APP LAUNCHER GRID ─── */}
           {activePane === 'home' && (
             <>
@@ -517,6 +605,77 @@ export default function App() {
                 })}
               </div>
 
+              {/* Cross-System Synergy Bar (Live Active Module Connections) */}
+              {(() => {
+                const links = [
+                  settings.modules.world?.enabled && {
+                    from: 'World Atlas',
+                    to: 'ST Input & Prompt',
+                    desc: 'เดินทาง/ใช้ไอเทมใส่ช่องพิมพ์ + ฉีดพิกัดและของที่ถือ',
+                  },
+                  settings.modules.relations?.enabled && {
+                    from: 'Relations Mind',
+                    to: 'Behavioral Cues',
+                    desc: 'ขั้นความสัมพันธ์ + อารมณ์ชั่วคราว + หมุดเหตุการณ์',
+                  },
+                  settings.modules.timeline?.enabled && {
+                    from: 'Timeline v3',
+                    to: 'Auto-Recall & Director',
+                    desc: 'ค้นความจำไทยฟรี + ส่งปมค้างให้ Director',
+                  },
+                  settings.modules.prose?.enabled && {
+                    from: 'Prose Guard',
+                    to: 'ST Chat & Prompt',
+                    desc: 'จับคำซ้ำไทยฟรี + Top-N Cap + Diff Rewriter',
+                  },
+                  settings.modules.director?.enabled && {
+                    from: 'Director',
+                    to: 'Story Clock & World',
+                    desc: 'Time Skip ซิงก์เวลา/สถานที่ + คิวเหตุการณ์ล่วงหน้า',
+                  },
+                ].filter(Boolean) as Array<{ from: string; to: string; desc: string }>;
+
+                return (
+                  <div className="space-y-2">
+                    <div
+                      className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border sc-hairline text-xs"
+                      style={{ background: 'var(--sc-card)' }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Link2 className="w-3.5 h-3.5 sc-accent-text shrink-0" />
+                        <span className="truncate">
+                          เชื่อมโยงข้ามระบบ ·{' '}
+                          <strong className="font-mono-tabular">{links.length} ระบบ</strong>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowSynergy((v) => !v)}
+                        className="px-2.5 py-1 rounded-lg border sc-hairline text-[11.5px] font-semibold cursor-pointer shrink-0"
+                        style={{ background: 'var(--sc-surface-alt)' }}
+                      >
+                        {showSynergy ? 'ซ่อน' : 'เปิดดู'}
+                      </button>
+                    </div>
+                    {showSynergy && (
+                      <div
+                        className="rounded-2xl border sc-hairline px-4 py-1 divide-y sc-hairline"
+                        style={{ background: 'var(--sc-card)' }}
+                      >
+                        {links.map((l) => (
+                          <div key={l.from} className="py-2.5">
+                            <div className="text-xs font-bold">
+                              {l.from} → <span className="sc-accent-text">{l.to}</span>
+                            </div>
+                            <div className="text-[11px] sc-text-muted mt-0.5">{l.desc}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Clean Compact Status Footer + Collapsible Quick Switches */}
               <div
                 className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border sc-hairline text-xs sc-text-muted"
@@ -525,16 +684,30 @@ export default function App() {
                 <div className="truncate">
                   เปิด <strong className="font-mono-tabular" style={{ color: 'var(--sc-text)' }}>{enabledCount}/9</strong> โมดูล ·{' '}
                   <strong className="font-mono-tabular" style={{ color: 'var(--sc-text)' }}>{injectionSnapshot.totalTokens}t</strong> ·{' '}
-                  <span className="font-mono-tabular">{settings.storageMode}</span>
+                  <span className="font-mono-tabular">Cap {settings.api?.maxTokens || 4096}t</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowQuickSwitches((v) => !v)}
-                  className="px-2.5 py-1 rounded-lg border sc-hairline text-[11.5px] font-semibold cursor-pointer shrink-0"
-                  style={{ background: 'var(--sc-surface-alt)', color: 'var(--sc-text)' }}
-                >
-                  {showQuickSwitches ? 'ซ่อนสวิตช์' : 'สวิตช์ด่วน'}
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleQuickBar()}
+                    className="px-2 py-1 rounded-lg border sc-hairline text-[11px] font-semibold cursor-pointer"
+                    style={{
+                      background: settings.showQuickBar !== false ? 'var(--sc-surface-alt)' : 'var(--sc-input-bg)',
+                      color: settings.showQuickBar !== false ? 'var(--sc-accent)' : 'var(--sc-text-muted)',
+                    }}
+                    title="เปิด/ปิดแถบ Quick Select เหนือช่องแชท"
+                  >
+                    Quick Select: {settings.showQuickBar !== false ? 'เปิด' : 'ปิด'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickSwitches((v) => !v)}
+                    className="px-2.5 py-1 rounded-lg border sc-hairline text-[11.5px] font-semibold cursor-pointer"
+                    style={{ background: 'var(--sc-surface-alt)', color: 'var(--sc-text)' }}
+                  >
+                    {showQuickSwitches ? 'ซ่อนสวิตช์' : 'สวิตช์ด่วน'}
+                  </button>
+                </div>
               </div>
 
               {showQuickSwitches && (
@@ -575,7 +748,8 @@ export default function App() {
                 {[
                   { id: 'modules', label: 'โมดูล' },
                   { id: 'themes', label: 'ธีม 8 สี' },
-                  { id: 'storage', label: 'Storage/API' },
+                  { id: 'storage', label: 'API/Tokens' },
+                  { id: 'lorebook', label: 'Lorebook & QA' },
                   { id: 'inspector', label: `Inspector (${injectionSnapshot.totalTokens}t)` },
                   { id: 'import', label: 'นำเข้าเซฟ' },
                 ].map((t) => (
@@ -593,34 +767,49 @@ export default function App() {
               </div>
 
               {controlSubTab === 'modules' && (
-                <div className="rounded-2xl border sc-hairline px-4 py-1 divide-y sc-hairline" style={{ background: 'var(--sc-card)' }}>
-                  {MODULES.filter((m) => !m.isSystem).map((m) => {
-                    const st = settings.modules[m.id] || { enabled: false, mode: m.defaultMode };
-                    return (
-                      <div key={m.id} className="py-3 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-[13px] font-semibold">{m.name}</div>
-                          <div className="text-[11px] sc-text-muted truncate">{m.subtitle}</div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <select
-                            disabled={!st.enabled}
-                            value={st.mode}
-                            onChange={(e) => changeMode(m.id, e.target.value)}
-                            className="rounded-lg border sc-hairline px-2 py-1 text-[11.5px] disabled:opacity-45"
-                            style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
-                          >
-                            {m.supportedModes.map((modeId: string) => (
-                              <option key={modeId} value={modeId}>
-                                {(EXECUTION_MODES as any)[modeId].label}
-                              </option>
-                            ))}
-                          </select>
-                          <ToggleSwitch checked={st.enabled} onChange={(v) => toggleModule(m.id, v)} label={m.name} />
-                        </div>
+                <div className="space-y-2.5">
+                  <div className="rounded-2xl border sc-hairline p-3.5 flex items-center justify-between gap-3" style={{ background: 'var(--sc-card)' }}>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-bold">แถบ Quick Select เหนือช่องแชท</div>
+                      <div className="text-[11px] sc-text-muted mt-0.5">
+                        เปิด/ปิดกล่องปุ่มลัด 1 แถว (SC / Reply / Director / Enhance / NPC / Timeline / Phone)
                       </div>
-                    );
-                  })}
+                    </div>
+                    <ToggleSwitch
+                      checked={settings.showQuickBar !== false}
+                      onChange={(v) => toggleQuickBar(v)}
+                      label="แถบ Quick Select เหนือช่องแชท"
+                    />
+                  </div>
+                  <div className="rounded-2xl border sc-hairline px-4 py-1 divide-y sc-hairline" style={{ background: 'var(--sc-card)' }}>
+                    {MODULES.filter((m) => !m.isSystem).map((m) => {
+                      const st = settings.modules[m.id] || { enabled: false, mode: m.defaultMode };
+                      return (
+                        <div key={m.id} className="py-3 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-semibold">{m.name}</div>
+                            <div className="text-[11px] sc-text-muted truncate">{m.subtitle}</div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <select
+                              disabled={!st.enabled}
+                              value={st.mode}
+                              onChange={(e) => changeMode(m.id, e.target.value)}
+                              className="rounded-lg border sc-hairline px-2 py-1 text-[11.5px] disabled:opacity-45"
+                              style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                            >
+                              {m.supportedModes.map((modeId: string) => (
+                                <option key={modeId} value={modeId}>
+                                  {(EXECUTION_MODES as any)[modeId].label}
+                                </option>
+                              ))}
+                            </select>
+                            <ToggleSwitch checked={st.enabled} onChange={(v) => toggleModule(m.id, v)} label={m.name} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -658,6 +847,81 @@ export default function App() {
 
               {controlSubTab === 'storage' && (
                 <div className="space-y-3">
+                  {/* Global Token Ceiling Card (up to 32,768) */}
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold">เพดาน Tokens สูงสุด (Output &amp; Context Ceiling)</h3>
+                        <p className="text-[11px] sc-text-muted mt-0.5">
+                          ปรับเพดานได้สูงสุด 32,768 tokens เพื่อรองรับโมเดลรุ่นใหม่และการตอบแบบละเอียด
+                        </p>
+                      </div>
+                      <span className="font-mono-tabular text-xs font-bold sc-accent-text shrink-0">
+                        {settings.api?.maxTokens || 4096}t
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] sc-text-muted mb-1">Max Output Tokens (512–32,768)</label>
+                        <input
+                          type="number"
+                          min={512}
+                          max={32768}
+                          step={512}
+                          value={settings.api?.maxTokens || 4096}
+                          onChange={(e) => {
+                            const val = Math.max(512, Math.min(32768, Number(e.target.value) || 4096));
+                            const next = storage.saveGlobalSettings({ api: { ...settings.api, maxTokens: val } });
+                            setSettings({ ...next });
+                          }}
+                          className="w-full rounded-xl border sc-hairline px-2.5 py-2 text-xs font-mono-tabular"
+                          style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] sc-text-muted mb-1">Context Token Budget (1,500–32,000)</label>
+                        <input
+                          type="number"
+                          min={1500}
+                          max={32000}
+                          step={500}
+                          value={settings.api?.contextTokenBudget || 6000}
+                          onChange={(e) => {
+                            const val = Math.max(1500, Math.min(32000, Number(e.target.value) || 6000));
+                            const next = storage.saveGlobalSettings({ api: { ...settings.api, contextTokenBudget: val } });
+                            setSettings({ ...next });
+                          }}
+                          className="w-full rounded-xl border sc-hairline px-2.5 py-2 text-xs font-mono-tabular"
+                          style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {[2048, 4096, 8192, 16384, 32768].map((preset) => {
+                        const active = (settings.api?.maxTokens || 4096) === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              const next = storage.saveGlobalSettings({ api: { ...settings.api, maxTokens: preset } });
+                              setSettings({ ...next });
+                              showToast(`ตั้งเพดาน Max Output Tokens เป็น ${preset.toLocaleString()}t แล้ว`);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono-tabular font-semibold cursor-pointer ${
+                              active ? 'sc-accent-bg border-transparent' : 'sc-hairline sc-text-muted'
+                            }`}
+                            style={active ? undefined : { background: 'var(--sc-input-bg)' }}
+                          >
+                            {preset >= 1024 ? `${preset / 1024}K` : preset} ({preset})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="rounded-2xl border sc-hairline p-4 space-y-2.5" style={{ background: 'var(--sc-card)' }}>
                     <h3 className="text-sm font-bold">โหมดเก็บข้อมูล (Storage Adapter)</h3>
                     {Object.values(STORAGE_MODES).map((m: any) => {
@@ -710,20 +974,214 @@ export default function App() {
 
                   <div className="rounded-2xl border sc-hairline p-4 flex items-center justify-between gap-3" style={{ background: 'var(--sc-card)' }}>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold">แสดง Quick-Bar Mini HUD เหนือช่องพิมพ์แชท</div>
+                      <div className="text-xs font-bold">แสดงแถบ Quick Select เหนือช่องพิมพ์แชท</div>
                       <div className="text-[11px] sc-text-muted mt-0.5">
-                        แถบปุ่มลัด 1 แถว (Reply / Director / Enhance / NPC / Timeline) ข้างช่องพิมพ์ของ ST
+                        แถบปุ่มลัด 1 แถว (SC / Reply / Director / Enhance / NPC / Timeline / Phone) ข้างช่องพิมพ์ของ ST
                       </div>
                     </div>
                     <ToggleSwitch
                       checked={settings.showQuickBar !== false}
-                      onChange={(v) => {
-                        const next = storage.saveGlobalSettings({ showQuickBar: v });
-                        setSettings({ ...next });
-                        showToast(v ? 'เปิดแถบ Quick-Bar Mini HUD แล้ว' : 'ซ่อนแถบ Quick-Bar แล้ว');
-                      }}
-                      label="Quick-Bar Mini HUD"
+                      onChange={(v) => toggleQuickBar(v)}
+                      label="Quick Select Bar"
                     />
+                  </div>
+                </div>
+              )}
+
+              {controlSubTab === 'lorebook' && (
+                <div className="space-y-3">
+                  {/* Global Lorebook Settings + 1-Click Exports */}
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold flex items-center gap-1.5">
+                          <BookOpen className="w-4 h-4 sc-accent-text" />
+                          เชื่อมต่อ Native ST Lorebook (7 อ่าน / 4 ส่งออก)
+                        </h3>
+                        <p className="text-[11px] sc-text-muted mt-0.5">
+                          ดึง World Info ของตัวละครและแชทมาใช้เป็น Canon ร่วมกัน และส่งออกข้อมูลกลับเป็น ST Lorebook ได้ทันที
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={settings.lorebook?.enabled !== false}
+                        onChange={(v) => {
+                          const next = storage.saveGlobalSettings({
+                            lorebook: { ...(settings.lorebook || {}), enabled: v },
+                          });
+                          setSettings({ ...next });
+                          showToast(v ? 'เปิดเชื่อมต่อ Lorebook ทั้งระบบแล้ว' : 'ปิดการอ่าน Lorebook ชั่วคราว');
+                        }}
+                        label="เปิดเชื่อมต่อ Lorebook"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] sc-text-muted mb-1">ชื่อ Lorebook ปลายทาง (ว่าง = อัตโนมัติ)</label>
+                        <input
+                          type="text"
+                          value={settings.lorebook?.targetWorldName || ''}
+                          onChange={(e) => {
+                            const next = storage.saveGlobalSettings({
+                              lorebook: { ...(settings.lorebook || {}), targetWorldName: e.target.value },
+                            });
+                            setSettings({ ...next });
+                          }}
+                          placeholder="อัตโนมัติ (Lorebook การ์ดปัจจุบัน)"
+                          className="w-full rounded-xl border sc-hairline px-2.5 py-2 text-xs outline-none"
+                          style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] sc-text-muted mb-1">งบ Token อ่าน Lorebook (400–12,000)</label>
+                        <input
+                          type="number"
+                          min={400}
+                          max={12000}
+                          step={200}
+                          value={settings.lorebook?.readTokenBudget || 1800}
+                          onChange={(e) => {
+                            const val = Math.max(400, Math.min(12000, Number(e.target.value) || 1800));
+                            const next = storage.saveGlobalSettings({
+                              lorebook: { ...(settings.lorebook || {}), readTokenBudget: val },
+                            });
+                            setSettings({ ...next });
+                          }}
+                          className="w-full rounded-xl border sc-hairline px-2.5 py-2 text-xs font-mono-tabular"
+                          style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-1 space-y-2">
+                      <div className="text-[11px] font-bold sc-text-muted">ส่งออกข้อมูลเข้า ST Lorebook (1-Click Export · นอก ST จะโหลดเป็นไฟล์ World Info JSON)</div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleExportToLorebook('world')}
+                          className="py-2 px-2 rounded-xl border sc-hairline text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          style={{ background: 'var(--sc-surface-alt)' }}
+                        >
+                          <Download className="w-3.5 h-3.5 sc-accent-text" />
+                          World Atlas
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportToLorebook('relations')}
+                          className="py-2 px-2 rounded-xl border sc-hairline text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          style={{ background: 'var(--sc-surface-alt)' }}
+                        >
+                          <Download className="w-3.5 h-3.5 sc-accent-text" />
+                          Relations
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportToLorebook('timeline')}
+                          className="py-2 px-2 rounded-xl border sc-hairline text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          style={{ background: 'var(--sc-surface-alt)' }}
+                        >
+                          <Download className="w-3.5 h-3.5 sc-accent-text" />
+                          Timeline
+                        </button>
+                      </div>
+                      {lorebookExportMsg && (
+                        <div
+                          className="rounded-xl border sc-hairline px-3 py-2 text-[11.5px]"
+                          style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-accent)' }}
+                        >
+                          {lorebookExportMsg}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 7-Module Lorebook Matrix */}
+                  <div className="rounded-2xl border sc-hairline px-4 py-2 divide-y sc-hairline" style={{ background: 'var(--sc-card)' }}>
+                    <div className="py-2 flex items-center justify-between">
+                      <span className="text-xs font-bold">ตารางการเชื่อมต่อ Lorebook รายระบบ (7 อ่าน / 4 ส่งออก)</span>
+                      <span className="text-[11px] font-mono-tabular sc-accent-text">
+                        อ่าน {LOREBOOK_SYSTEM_MATRIX.filter((r) => isLorebookReadEnabled(settings, r.id)).length}/7
+                      </span>
+                    </div>
+                    {LOREBOOK_SYSTEM_MATRIX.map((row: any) => {
+                      const readOn = isLorebookReadEnabled(settings, row.id);
+                      return (
+                        <div key={row.id} className="py-2.5 flex items-center justify-between gap-2.5">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-bold">{row.name}</span>
+                              <span
+                                className="px-1.5 py-0.5 rounded text-[10px] font-mono-tabular font-semibold"
+                                style={{ background: 'var(--sc-surface-alt)', color: 'var(--sc-accent)' }}
+                              >
+                                READ
+                              </span>
+                              {row.canExport && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-mono-tabular font-semibold"
+                                  style={{ background: 'rgba(16,185,129,0.16)', color: '#34d399' }}
+                                >
+                                  EXPORT
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] sc-text-muted mt-0.5 leading-snug">
+                              {row.readUsage}
+                              {row.canExport && row.exportUsage ? ` · ส่งออก: ${row.exportUsage}` : ''}
+                            </div>
+                          </div>
+                          <ToggleSwitch
+                            checked={readOn}
+                            onChange={(v) => {
+                              const next = storage.saveGlobalSettings({
+                                lorebook: {
+                                  ...(settings.lorebook || {}),
+                                  readByModule: {
+                                    ...(settings.lorebook?.readByModule || {}),
+                                    [row.id]: v,
+                                  },
+                                },
+                              });
+                              setSettings({ ...next });
+                            }}
+                            label={`อ่าน Lorebook ใน ${row.name}`}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Phase 4.3 Release Health Check QA */}
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-2.5" style={{ background: 'var(--sc-card)' }}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <ShieldCheck className="w-4 h-4 sc-accent-text" />
+                        <h3 className="text-sm font-bold">Phase 4.3 Release QA (v{APP_VERSION})</h3>
+                      </div>
+                      {qaReport && (
+                        <span
+                          className="font-mono-tabular text-xs font-bold"
+                          style={{ color: qaReport.allPassed ? '#34d399' : '#f59e0b' }}
+                        >
+                          ผ่าน {qaReport.passCount}/{qaReport.totalCount}
+                        </span>
+                      )}
+                    </div>
+                    <div className="divide-y sc-hairline">
+                      {(qaReport?.checks || []).map((c: any) => (
+                        <div key={c.id} className="py-2 flex items-start gap-2">
+                          {c.status === 'pass' ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold">{c.label}</div>
+                            <div className="text-[11px] sc-text-muted leading-snug">{c.detail}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
@@ -800,173 +1258,21 @@ export default function App() {
             </>
           )}
 
-          {/* ─── TIMELINE: THAI ZERO-COST MEMORY VAULT ─── */}
+          {/* ─── TIMELINE v3 FULL UI (PHASE 4.1) ─── */}
           {activePane === 'timeline' && (
-            <>
-              <div
-                className="rounded-2xl border sc-hairline px-4 py-3 flex items-center justify-between gap-3"
-                style={{ background: 'var(--sc-card)' }}
-              >
-                <div>
-                  <div className="text-[13px] font-bold">Timeline v3 · Zero-Cost Thai Recall</div>
-                  <div className="text-[11px] sc-text-muted font-mono-tabular">
-                    {memories.length} ความทรงจำ · ค้นได้แม้ /hide แล้ว · API Cost 0
-                  </div>
-                </div>
-                <ToggleSwitch
-                  checked={Boolean(settings.modules.timeline?.enabled)}
-                  onChange={(v) => toggleModule('timeline', v)}
-                  label="Timeline"
-                />
-              </div>
-
-              <div className="flex gap-1 p-1 rounded-xl border sc-hairline" style={{ background: 'var(--sc-input-bg)' }}>
-                {[
-                  { id: 'search', label: 'ค้นความจำ' },
-                  { id: 'recall', label: `Auto-Recall (${autoRecall.tokens}t)` },
-                  { id: 'add', label: '+ เพิ่มความจำ' },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTimelineSubTab(t.id as any)}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold cursor-pointer ${
-                      timelineSubTab === t.id ? 'sc-accent-bg' : 'sc-text-muted'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-
-              {timelineSubTab === 'search' && (
-                <div className="space-y-3">
-                  <div className="relative">
-                    <Search className="w-4 h-4 sc-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={memQuery}
-                      onChange={(e) => setMemQuery(e.target.value)}
-                      placeholder="ค้นภาษาไทย เช่น สัญญา, ธุรกิจ, นาฬิกาพก..."
-                      className="w-full rounded-xl border sc-hairline pl-9 pr-3 py-2 text-xs outline-none"
-                      style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
-                    />
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { id: 'all', label: 'ทั้งหมด' },
-                      { id: 'promise', label: 'คำสัญญา' },
-                      { id: 'plan', label: 'แผน/ธุรกิจ' },
-                      { id: 'directive', label: 'คำสั่งกำกับ' },
-                      { id: 'hidden', label: 'ที่ /hide แล้ว' },
-                    ].map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setMemFilter(f.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                          memFilter === f.id ? 'sc-accent-bg' : 'sc-surface-alt sc-text-muted'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-                  {segmentedTokens.length > 0 && (
-                    <div className="text-[11px] sc-text-muted font-mono-tabular">
-                      ตัดคำไทย: {segmentedTokens.join(' · ')}
-                    </div>
-                  )}
-                  <div className="rounded-2xl border sc-hairline divide-y sc-hairline" style={{ background: 'var(--sc-card)' }}>
-                    {memoryHits.map(({ doc, score }) => {
-                      const a = doc as DemoAnchor;
-                      return (
-                        <div key={a.id} className="p-3.5 space-y-1.5">
-                          <div className="flex items-center justify-between gap-2 text-[11px] sc-text-muted">
-                            <span className="font-semibold" style={{ color: 'var(--sc-text)' }}>
-                              {a.source === 'hidden_archive' ? 'Archive (/hide)' : (MEMORY_ANCHOR_TYPES as any)[a.type]?.label}
-                              {' · '}
-                              <span className="font-mono-tabular font-normal sc-text-muted">{a.storyDate}</span>
-                            </span>
-                            <div className="flex items-center gap-2">
-                              {memQuery.trim() && (
-                                <span className="font-mono-tabular sc-accent-text">{score.toFixed(2)}</span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setMemories((prev) => prev.map((m) => (m.id === a.id ? { ...m, pinned: !m.pinned } : m)))
-                                }
-                                className="cursor-pointer"
-                                style={{ color: a.pinned ? 'var(--sc-accent)' : 'var(--sc-text-muted)' }}
-                                aria-label="ปักหมุด"
-                              >
-                                <Pin className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                          <p className="text-xs leading-relaxed">{a.text}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {timelineSubTab === 'recall' && (
-                <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold">คุมงบ Token สูงสุด</span>
-                    <span className="font-mono-tabular sc-accent-text">{autoRecall.tokens} / {tokenBudget}t</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={200}
-                    max={900}
-                    step={40}
-                    value={tokenBudget}
-                    onChange={(e) => setTokenBudget(Number(e.target.value))}
-                    className="w-full"
-                  />
-                  <pre
-                    className="p-3 rounded-xl border sc-hairline text-[11px] font-mono-tabular whitespace-pre-wrap leading-relaxed"
-                    style={{ background: 'var(--sc-input-bg)' }}
-                  >
-                    {autoRecall.text}
-                  </pre>
-                </div>
-              )}
-
-              {timelineSubTab === 'add' && (
-                <form
-                  onSubmit={handleAddMemory}
-                  className="rounded-2xl border sc-hairline p-4 space-y-3"
-                  style={{ background: 'var(--sc-card)' }}
-                >
-                  <select
-                    value={newAncType}
-                    onChange={(e) => setNewAncType(e.target.value as DemoAnchor['type'])}
-                    className="w-full rounded-xl border sc-hairline px-3 py-2 text-xs"
-                    style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
-                  >
-                    {Object.values(MEMORY_ANCHOR_TYPES).map((t: any) => (
-                      <option key={t.id} value={t.id}>{t.label}</option>
-                    ))}
-                  </select>
-                  <textarea
-                    rows={3}
-                    value={newAncText}
-                    onChange={(e) => setNewAncText(e.target.value)}
-                    placeholder="จดคำสัญญา แผนธุรกิจ คำพูดสำคัญ หรือคำสั่งกำกับ..."
-                    className="w-full rounded-xl border sc-hairline p-3 text-xs outline-none"
-                    style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
-                  />
-                  <button type="submit" className="w-full sc-accent-bg py-2.5 rounded-xl text-xs font-semibold cursor-pointer">
-                    บันทึกเข้า Memory Vault
-                  </button>
-                </form>
-              )}
-            </>
+            <TimelineFullPreviewPane
+              enabled={Boolean(settings.modules.timeline?.enabled)}
+              mode={settings.modules.timeline?.mode || 'piggyback'}
+              timelineData={demoTimeline}
+              hiddenArchive={demoHiddenArchive}
+              simulatedChat={demoSimChat}
+              onToggle={(v) => toggleModule('timeline', v)}
+              onChangeMode={(m) => changeMode('timeline', m)}
+              onChangeTimeline={setDemoTimeline}
+              onChangeHiddenArchive={setDemoHiddenArchive}
+              onChangeSimulatedChat={setDemoSimChat}
+              showToast={showToast}
+            />
           )}
 
           {/* ─── PIGGYBACK LAB ─── */}
@@ -1101,11 +1407,18 @@ export default function App() {
             </div>
           )}
 
-          {/* ─── PHASE 2 LIVE APPS (Writing & Scene Suite) ─── */}
+          {/* ─── PHASE 2.1 LIVE APPS (Full Legacy Parity + v2 Upgrades) ─── */}
           {activePane === 'replyStudio' && (
             <ReplyStudioPreviewPane
               enabled={Boolean(settings.modules.replyStudio?.enabled)}
+              config={settings.replyStudio}
               onToggle={(v) => toggleModule('replyStudio', v)}
+              onUpdateConfig={(patch) => {
+                const next = storage.saveGlobalSettings({
+                  replyStudio: { ...(settings.replyStudio || {}), ...patch },
+                });
+                setSettings({ ...next });
+              }}
               onInsertReply={(text, autoSend) => {
                 setChatDraft(text);
                 showToast(autoSend ? 'ส่งคำตอบเข้าช่องแชท ST ทันทีแล้ว' : 'วางคำตอบลงช่องพิมพ์ #send_textarea แล้ว');
@@ -1117,9 +1430,17 @@ export default function App() {
           {activePane === 'director' && (
             <DirectorPreviewPane
               enabled={Boolean(settings.modules.director?.enabled)}
+              config={settings.director}
               onToggle={(v) => toggleModule('director', v)}
-              memories={memories}
-              onAddMemory={(anc) => setMemories((prev) => [anc, ...prev])}
+              onUpdateConfig={(patch) => {
+                const next = storage.saveGlobalSettings({
+                  director: { ...(settings.director || {}), ...patch },
+                });
+                setSettings({ ...next });
+              }}
+              memories={demoTimeline.anchors || []}
+              onAddMemory={(anc) => setDemoTimeline((prev: any) => ({ ...prev, anchors: [anc, ...(prev.anchors || [])] }))}
+              onInsertToChat={(text) => setChatDraft(text)}
               onInjectorChanged={() => setInjectionSnapshot(injector.getSnapshot())}
               showToast={showToast}
             />
@@ -1135,21 +1456,106 @@ export default function App() {
                 setSettings({ ...next });
                 setInjectionSnapshot(injector.getSnapshot());
               }}
+              showToast={showToast}
             />
           )}
 
           {activePane === 'npcForge' && (
             <NpcForgePreviewPane
               enabled={Boolean(settings.modules.npcForge?.enabled)}
+              config={settings.npcForge}
               onToggle={(v) => toggleModule('npcForge', v)}
-              memories={memories}
-              onAddMemory={(anc) => setMemories((prev) => [anc, ...prev])}
+              onUpdateConfig={(patch) => {
+                const next = storage.saveGlobalSettings({
+                  npcForge: { ...(settings.npcForge || {}), ...patch },
+                });
+                setSettings({ ...next });
+              }}
+              memories={demoTimeline.anchors || []}
+              onAddMemory={(anc) => setDemoTimeline((prev: any) => ({ ...prev, anchors: [anc, ...(prev.anchors || [])] }))}
+              onInsertToChat={(text) => setChatDraft(text)}
               showToast={showToast}
             />
           )}
 
-          {/* ─── PHASE 3–4 MODULE SCREENS (Master Switches Ready) ─── */}
-          {!['home', 'control', 'timeline', 'piggyback', 'roadmap', 'replyStudio', 'director', 'enhance', 'npcForge'].includes(activePane) && (() => {
+          {/* ─── PHASE 3 LIVE APPS (Relations v3, World State v3, Prose v2) ─── */}
+          {activePane === 'relations' && (
+            <RelationsPreviewPane
+              enabled={Boolean(settings.modules.relations?.enabled)}
+              mode={settings.modules.relations?.mode || 'piggyback'}
+              config={settings.relations}
+              npcs={demoRelations}
+              onToggle={(v) => toggleModule('relations', v)}
+              onChangeMode={(m) => changeMode('relations', m)}
+              onUpdateConfig={(patch) => {
+                const next = storage.saveGlobalSettings({
+                  relations: { ...(settings.relations || {}), ...patch },
+                });
+                setSettings({ ...next });
+              }}
+              onChangeNpcs={(nextNpcs) => setDemoRelations(nextNpcs)}
+              showToast={showToast}
+            />
+          )}
+
+          {activePane === 'world' && (
+            <WorldStatePreviewPane
+              enabled={Boolean(settings.modules.world?.enabled)}
+              mode={settings.modules.world?.mode || 'piggyback'}
+              config={settings.world}
+              worldData={demoWorld}
+              onToggle={(v) => toggleModule('world', v)}
+              onChangeMode={(m) => changeMode('world', m)}
+              onUpdateConfig={(patch) => {
+                const next = storage.saveGlobalSettings({
+                  world: { ...(settings.world || {}), ...patch },
+                });
+                setSettings({ ...next });
+              }}
+              onChangeWorld={(nextWorld) => setDemoWorld(nextWorld)}
+              onInsertToChat={(text) => setChatDraft(text)}
+              showToast={showToast}
+            />
+          )}
+
+          {activePane === 'prose' && (
+            <ProseGuardPreviewPane
+              enabled={Boolean(settings.modules.prose?.enabled)}
+              proseConfig={settings.prose || createDefaultProseConfig()}
+              onToggle={(v) => toggleModule('prose', v)}
+              onChangeProse={(nextProse) => {
+                const next = storage.saveGlobalSettings({ prose: nextProse });
+                setSettings({ ...next });
+              }}
+              showToast={showToast}
+            />
+          )}
+
+          {/* ─── PHASE 4.2 PHONE 6-APP INTERACTIVE SUITE (FULL-BLEED SMARTPHONE OS) ─── */}
+          {activePane === 'phone' && (
+            <PhonePreviewPane
+              enabled={Boolean(settings.modules.phone?.enabled)}
+              mode={settings.modules.phone?.mode || 'manual'}
+              phoneData={demoPhone}
+              storyClock={demoStoryClock}
+              worldData={demoWorld}
+              timelineData={demoTimeline}
+              hiddenArchive={demoHiddenArchive}
+              relationsData={demoRelations}
+              onToggle={(v) => toggleModule('phone', v)}
+              onChangeMode={(m) => changeMode('phone', m)}
+              onUpdatePhone={(next) => setDemoPhone(next)}
+              onUpdateStoryClock={(next) => setDemoStoryClock(next)}
+              onUpdateWorld={(next) => setDemoWorld(next)}
+              onUpdateTimeline={(next) => setDemoTimeline(next)}
+              onInsertToChat={(text) => setChatDraft(text)}
+              onExitPhone={() => setActivePane('home')}
+              showToast={showToast}
+            />
+          )}
+
+          {/* ─── FALLBACK MODULE SCREEN ─── */}
+          {!['home', 'control', 'timeline', 'phone', 'piggyback', 'roadmap', 'replyStudio', 'director', 'enhance', 'npcForge', 'relations', 'world', 'prose'].includes(activePane) && (() => {
             const mod = getModuleDef(activePane);
             const st = settings.modules[activePane] || { enabled: false, mode: mod?.defaultMode || 'manual' };
             return (
@@ -1205,6 +1611,7 @@ export default function App() {
               { id: 'enhance', label: 'Enhance', icon: PenTool, mod: 'enhance' },
               { id: 'npcForge', label: 'NPC', icon: UserPlus, mod: 'npcForge' },
               { id: 'timeline', label: 'Timeline', icon: Clock, mod: 'timeline' },
+              { id: 'phone', label: 'Phone', icon: Smartphone, mod: 'phone' },
             ].map((btn) => {
               const Icon = btn.icon;
               const isOn = btn.mod ? Boolean(settings.modules[btn.mod]?.enabled) : true;
@@ -1228,6 +1635,16 @@ export default function App() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => toggleQuickBar(false)}
+              title="ซ่อนแถบ Quick Select เหนือช่องแชท"
+              aria-label="ซ่อนแถบ Quick Select"
+              className="ml-auto inline-flex items-center justify-center px-2 py-1.5 rounded-lg border sc-hairline sc-text-muted hover:opacity-100 opacity-75 cursor-pointer shrink-0"
+              style={{ background: 'var(--sc-glass)', backdropFilter: 'blur(12px)' }}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
           {chatDraft && (
             <div

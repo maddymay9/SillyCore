@@ -186,10 +186,48 @@ export async function applyPiggybackPayload({ chatId, messageId, swipeId = 0, pa
     applied.push('timeline');
   }
 
-  // 2. World Live Scene State (replace stale scene values cleanly)
+  // 2. World Live Scene State + Deduplicated Atlas Sync
   if (payload.world && typeof payload.world === 'object') {
     const w = payload.world;
-    if (w.location) next.world.liveScene.location = w.location;
+    if (w.location) {
+      next.world.liveScene.location = w.location;
+      if (!Array.isArray(next.world.locations)) next.world.locations = [];
+      const norm = String(w.location)
+        .trim()
+        .replace(/^["'“”‘’「」『』()\[\]\s]+|["'“”‘’「」『』()\[\]\s]+$/g, '')
+        .replace(/^(ณ|ที่|บริเวณ|ภายใน|ตรง)\s+/i, '')
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+      const matched = next.world.locations.find((loc) => {
+        const lNorm = String(loc?.name || '')
+          .trim()
+          .replace(/^["'“”‘’「」『』()\[\]\s]+|["'“”‘’「」『』()\[\]\s]+$/g, '')
+          .replace(/^(ณ|ที่|บริเวณ|ภายใน|ตรง)\s+/i, '')
+          .replace(/\s+/g, ' ')
+          .toLowerCase();
+        return lNorm && lNorm === norm;
+      });
+      if (matched) {
+        if (w.weather && (!matched.description || w.weather.length > matched.description.length)) {
+          matched.description = w.weather;
+        }
+        matched.updatedAt = Date.now();
+        next.world.currentLocationId = matched.id;
+      } else if (norm) {
+        const created = {
+          id: `loc_pb_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          name: String(w.location).trim(),
+          parentId: '',
+          description: String(w.weather || '').trim(),
+          present: [],
+          pinned: false,
+          iconType: 'room',
+          updatedAt: Date.now(),
+        };
+        next.world.locations.push(created);
+        next.world.currentLocationId = created.id;
+      }
+    }
     if (w.weather) next.world.liveScene.weather = w.weather;
     if (Array.isArray(w.outfitChanges)) {
       for (const item of w.outfitChanges) {
@@ -204,26 +242,104 @@ export async function applyPiggybackPayload({ chatId, messageId, swipeId = 0, pa
     applied.push('world');
   }
 
-  // 3. Relations with Delta Guard (+/-10 max per turn) + Reason Log
+  // 3. Relations v3 with Delta Guard (configurable maxDelta, -2000..2000 3-axis) + Diary & Reason Log
   if (Array.isArray(payload.relations)) {
+    const globalSettings = storage.getGlobalSettings();
+    const maxDelta = Math.max(20, Math.min(400, Number(globalSettings?.relations?.maxDelta) || 120));
+    const axisLabels = { intimacy: 'ความสนิทสนม', romance: 'ความโรแมนติก', trust: 'ความไว้วางใจ' };
+
     for (const rel of payload.relations) {
       if (!rel?.npc) continue;
       const npcName = String(rel.npc).trim();
       const existing = next.relations.npcs[npcName] || {
         name: npcName,
-        mood: '',
-        axes: { affection: 50, trust: 50 },
+        role: 'love_interest',
+        mood: 'สงบ',
+        axes: { intimacy: 0, romance: 0, trust: 0 },
+        loveLanguagePrimary: 'acts',
+        loveLanguageSecondary: 'time',
+        secrets: [],
+        diary: [],
         lastThought: '',
+        updatedAt: Date.now(),
       };
+      if (!existing.axes) existing.axes = { intimacy: 0, romance: 0, trust: 0 };
+      if (!Array.isArray(existing.diary)) existing.diary = [];
+      if (!Array.isArray(existing.activeMoods)) existing.activeMoods = [];
+      if (!Array.isArray(existing.milestones)) existing.milestones = [];
       if (rel.mood) existing.mood = rel.mood;
       if (rel.hiddenThought) existing.lastThought = rel.hiddenThought;
-      if (rel.delta && typeof rel.delta === 'object') {
-        for (const [axis, rawDelta] of Object.entries(rel.delta)) {
-          const clampedDelta = Math.max(-10, Math.min(10, Number(rawDelta) || 0));
-          const prevVal = existing.axes[axis] ?? 50;
-          existing.axes[axis] = Math.max(0, Math.min(100, prevVal + clampedDelta));
+
+      if (rel.activeMood?.label) {
+        existing.activeMoods = [
+          {
+            id: `mood_pb_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            label: String(rel.activeMood.label).trim(),
+            intensity: Math.max(10, Math.min(100, Number(rel.activeMood.intensity) || 65)),
+            turnsLeft: Math.max(1, Math.min(8, Number(rel.activeMood.turnsLeft) || 3)),
+            thought: String(rel.activeMood.thought || rel.hiddenThought || '').trim(),
+            tone: 'warm',
+          },
+          ...existing.activeMoods.filter((m) => m.label !== rel.activeMood.label),
+        ].slice(0, 4);
+      }
+
+      if (rel.milestone?.text || typeof rel.milestone === 'string') {
+        const msText = String(typeof rel.milestone === 'string' ? rel.milestone : rel.milestone.text).trim();
+        if (msText) {
+          existing.milestones.unshift({
+            id: `ms_pb_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            text: msText,
+            tag: 'piggyback',
+            storyTime: next.storyClock?.time || 'ล่าสุด',
+            pinned: true,
+            createdAt: Date.now(),
+          });
+          existing.milestones = existing.milestones.slice(0, 20);
         }
       }
+
+      const changes = [];
+      if (rel.delta && typeof rel.delta === 'object') {
+        const normalized = {
+          intimacy: Number(rel.delta.intimacy ?? rel.delta.affection ?? 0) || 0,
+          romance: Number(rel.delta.romance ?? 0) || 0,
+          trust: Number(rel.delta.trust ?? 0) || 0,
+        };
+        for (const axisId of ['intimacy', 'romance', 'trust']) {
+          if (axisId === 'romance' && existing.role === 'supporting') {
+            existing.axes.romance = 0;
+            continue;
+          }
+          const rawDelta = normalized[axisId];
+          if (!rawDelta) continue;
+          const clampedDelta = Math.max(-maxDelta, Math.min(maxDelta, Math.round(rawDelta)));
+          const before = Number(existing.axes[axisId]) || 0;
+          const after = Math.max(-2000, Math.min(2000, before + clampedDelta));
+          existing.axes[axisId] = after;
+          changes.push({
+            axisId,
+            label: axisLabels[axisId],
+            before,
+            after,
+            delta: after - before,
+            clamped: Math.abs(rawDelta) > maxDelta,
+          });
+        }
+      }
+
+      if (changes.length || rel.reason) {
+        existing.diary.unshift({
+          id: `rd_pb_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          reason: rel.reason || 'อัปเดตผ่าน Piggyback',
+          changes,
+          mood: existing.mood,
+          createdAt: Date.now(),
+        });
+        existing.diary = existing.diary.slice(0, 30);
+      }
+
+      existing.updatedAt = Date.now();
       next.relations.npcs[npcName] = existing;
       next.relations.history.push({
         messageId,

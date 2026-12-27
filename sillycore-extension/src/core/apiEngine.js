@@ -50,7 +50,10 @@ export async function countTokensAccurate(text = '') {
  */
 export async function runSeparateLaneRequest({ systemPrompt, userPrompt, apiConfig, maxTokens, temperature }) {
   const cfg = apiConfig || {};
-  const effectiveMax = maxTokens || cfg.maxTokens || 1200;
+  const globalCeiling = Math.max(512, Math.min(32768, Number(cfg.maxTokens) || 4096));
+  const requested = Number(maxTokens) || 0;
+  // Honor whichever is higher so raising global Max Tokens lifts tight module caps safely (capped at 32768)
+  const effectiveMax = Math.max(512, Math.min(32768, Math.max(requested, globalCeiling)));
   const effectiveTemp = typeof temperature === 'number' ? temperature : (cfg.temperature ?? 0.4);
   const laneMode = cfg.laneMode || 'profile';
 
