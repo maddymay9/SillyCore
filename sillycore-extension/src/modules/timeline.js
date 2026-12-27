@@ -442,6 +442,8 @@ ${recent}`;
 
   const res = await runSeparateLaneRequest({
     apiConfig,
+    lane: 'scanner',
+    moduleId: 'timeline',
     systemPrompt,
     userPrompt,
     maxTokens: 2048,
@@ -531,6 +533,8 @@ export async function rollupArcSeparateLane({ apiConfig, chatId, customTitle = '
 
   const res = await runSeparateLaneRequest({
     apiConfig,
+    lane: 'scanner',
+    moduleId: 'timeline',
     systemPrompt: 'คุณคือบรรณาธิการสรุปบทนิยายภาษาไทย ตอบเป็น JSON ล้วน กระชับ ไม่เสียปมสำคัญ',
     userPrompt: `ย่อลำดับเหตุการณ์ต่อไปนี้เป็น 1 บท (Story Arc) ในรูปแบบ JSON:
 {

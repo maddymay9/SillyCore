@@ -69,19 +69,45 @@
 
 .sc-vn-hero-surface {
   background:
-    radial-gradient(circle at 92% 10%, color-mix(in srgb, #f472b6 22%, transparent), transparent 52%),
-    radial-gradient(circle at 8% 95%, color-mix(in srgb, var(--sc-accent) 18%, transparent), transparent 55%),
-    linear-gradient(165deg, color-mix(in srgb, var(--sc-surface) 92%, #f472b6 8%), var(--sc-card));
-  border: 1px solid color-mix(in srgb, #f472b6 36%, var(--sc-border));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #94a3b8 14%, transparent), transparent 55%),
+    linear-gradient(165deg, var(--sc-surface), var(--sc-card));
+  border: 1px solid var(--sc-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .sc-vn-hero-gold {
   background:
-    radial-gradient(circle at 92% 10%, color-mix(in srgb, #fbbf24 20%, transparent), transparent 52%),
-    radial-gradient(circle at 8% 95%, color-mix(in srgb, var(--sc-accent) 16%, transparent), transparent 55%),
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #fbbf24 18%, transparent), transparent 52%),
     linear-gradient(165deg, var(--sc-surface), var(--sc-card));
   border: 1px solid color-mix(in srgb, #fbbf24 42%, var(--sc-border));
+}
+
+.sc-vn-hero-tension {
+  background:
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #f87171 18%, transparent), transparent 52%),
+    linear-gradient(165deg, var(--sc-surface), var(--sc-card));
+  border: 1px solid color-mix(in srgb, #f87171 42%, var(--sc-border));
+}
+
+.sc-vn-hero-friend {
+  background:
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #38bdf8 18%, transparent), transparent 52%),
+    linear-gradient(165deg, var(--sc-surface), var(--sc-card));
+  border: 1px solid color-mix(in srgb, #38bdf8 40%, var(--sc-border));
+}
+
+.sc-vn-hero-crush {
+  background:
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #fb7185 18%, transparent), transparent 52%),
+    linear-gradient(165deg, color-mix(in srgb, var(--sc-surface) 94%, #fb7185 6%), var(--sc-card));
+  border: 1px solid color-mix(in srgb, #fb7185 38%, var(--sc-border));
+}
+
+.sc-vn-hero-lover {
+  background:
+    radial-gradient(circle at 92% 10%, color-mix(in srgb, #f472b6 24%, transparent), transparent 52%),
+    linear-gradient(165deg, color-mix(in srgb, var(--sc-surface) 90%, #f472b6 10%), var(--sc-card));
+  border: 1px solid color-mix(in srgb, #f472b6 48%, var(--sc-border));
 }
 
 .sc-vn-portrait-ring {
@@ -126,6 +152,78 @@
   .sc-bp-beacon-preview {
     animation: none;
   }
+}
+
+@keyframes sc-rw-prev-flow {
+  from { stroke-dashoffset: 38; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes sc-rw-prev-twinkle {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.85; }
+}
+
+@keyframes sc-rw-prev-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.sc-rw-frame-surface {
+  border: 1px solid var(--sc-border);
+  background: radial-gradient(
+    115% 85% at 50% 42%,
+    color-mix(in srgb, #38bdf8 8%, var(--sc-input-bg)),
+    var(--sc-input-bg) 72%
+  );
+}
+
+.sc-rw-silk-flow {
+  opacity: 0.55;
+}
+
+.sc-rw-twinkle {
+  opacity: 0.45;
+}
+
+.sc-rw-orbit-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-rw-silk-flow,
+  .sc-rw-twinkle,
+  .sc-rw-orbit-spin {
+    animation: none;
+  }
+}
+
+.sc-rw-legend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--sc-lt-color, var(--sc-border)) 32%, transparent);
+  background: color-mix(in srgb, var(--sc-lt-color, var(--sc-surface)) 8%, transparent);
+  color: var(--sc-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.sc-rw-legend-btn:hover {
+  border-color: var(--sc-lt-color, var(--sc-accent));
+  background: color-mix(in srgb, var(--sc-lt-color, var(--sc-accent)) 18%, transparent);
+}
+
+.sc-rw-legend-btn.is-active {
+  border-color: var(--sc-lt-color, var(--sc-accent));
+  background: color-mix(in srgb, var(--sc-lt-color, var(--sc-accent)) 28%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sc-lt-color, var(--sc-accent)) 45%, transparent);
 }
 
 .sc-tl-spine-preview {
@@ -179,7 +277,7 @@
 .sc-ph-time-widget-glass {
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.03));
   border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(18px);
+  background: rgba(24, 24, 38, 0.92);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
@@ -196,8 +294,7 @@
   position: absolute;
   inset: 0;
   width: 48%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.13), transparent);
-  animation: scPhCardShinePreview 5.5s ease-in-out infinite;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.09), transparent);
   pointer-events: none;
 }
 

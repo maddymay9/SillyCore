@@ -227,6 +227,8 @@ export async function generateReplyOptions({
     systemPrompt,
     userPrompt,
     apiConfig,
+    lane: 'studio',
+    moduleId: 'replyStudio',
     maxTokens: estimatedMaxTokens,
     temperature: 0.72,
   });

@@ -208,6 +208,44 @@ export function tickProseCoolingPool(proseConfig) {
   return { ...cfg, coolingPool: nextCooling };
 }
 
+/**
+ * Automatically move over-repeated local heat phrases (>= autoApplyThreshold) into the Cooling Pool.
+ * Skips phrases already banned, cooling, or whitelisted. Zero API cost.
+ */
+export function applyProseAutoHeatToCoolingPool(proseConfig, hits = []) {
+  const cfg = { ...createDefaultProseConfig(), ...(proseConfig || {}) };
+  const threshold = Math.max(2, Number(cfg.autoApplyThreshold) || 3);
+  const turns = Math.max(1, Math.min(20, Number(cfg.coolingTurns) || 5));
+  const blocked = new Set([
+    ...(cfg.bannedPermanent || []).map((b) => String(b.phrase || '').trim().toLowerCase()),
+    ...(cfg.coolingPool || []).map((c) => String(c.phrase || '').trim().toLowerCase()),
+    ...(cfg.whitelist || []).map((w) => String(w || '').trim().toLowerCase()),
+  ]);
+
+  const added = [];
+  const nextCooling = [...(cfg.coolingPool || [])];
+  for (const h of Array.isArray(hits) ? hits : []) {
+    const phrase = String(h?.phrase || '').trim();
+    const key = phrase.toLowerCase();
+    if (!phrase || blocked.has(key)) continue;
+    if ((Number(h.count) || 0) < threshold) continue;
+    blocked.add(key);
+    const entry = {
+      phrase,
+      alt: h.alt || 'สลับใช้คำบรรยายหรือจังหวะประโยคแบบใหม่',
+      turnsLeft: turns,
+    };
+    nextCooling.unshift(entry);
+    added.push(entry);
+    if (added.length >= 4) break;
+  }
+
+  return {
+    proseConfig: { ...cfg, coolingPool: nextCooling.slice(0, 24) },
+    added,
+  };
+}
+
 export function splitParagraphs(text = '') {
   return String(text || '')
     .split(/\n\s*\n/)
@@ -227,7 +265,7 @@ export async function rewriteParagraphSeparateLane({ apiConfig, paragraph, style
   ].join('\n');
 
   const userPrompt = `[ย่อหน้าต้นฉบับ]\n${paragraph}${customNote.trim() ? `\n\n[หมายเหตุเพิ่มเติม]\n${customNote.trim()}` : ''}`;
-  const res = await runSeparateLaneRequest({ systemPrompt, userPrompt, apiConfig, maxTokens: 900, temperature: 0.65 });
+  const res = await runSeparateLaneRequest({ systemPrompt, userPrompt, apiConfig, lane: 'studio', moduleId: 'prose', maxTokens: 900, temperature: 0.65 });
   return {
     original: paragraph,
     rewritten: res.content.trim(),

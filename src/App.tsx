@@ -42,6 +42,7 @@ import {
 import { MODULES, EXECUTION_MODES, getModuleDef } from '../sillycore-extension/src/core/modulesRegistry.js';
 import { storage, STORAGE_MODES } from '../sillycore-extension/src/core/storage.js';
 import { injector } from '../sillycore-extension/src/core/injector.js';
+import { LANE_OVERRIDE_MODULES, fetchCustomApiModels, testLaneConnection } from '../sillycore-extension/src/core/apiEngine.js';
 import {
   buildPiggybackDirective,
   extractPiggybackBlock,
@@ -275,6 +276,9 @@ export default function App() {
   });
   const [demoPhone, setDemoPhone] = useState<any>(() => createInitialDemoPhoneState());
   const [injectionSnapshot, setInjectionSnapshot] = useState(() => injector.getSnapshot());
+  const [showCombinedPrompt, setShowCombinedPrompt] = useState(false);
+  const [laneBusy, setLaneBusy] = useState<Record<string, boolean>>({});
+  const [laneShowKey, setLaneShowKey] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let alive = true;
@@ -1191,28 +1195,397 @@ export default function App() {
                     })}
                   </div>
 
-                  <div className="rounded-2xl border sc-hairline p-4 space-y-2.5" style={{ background: 'var(--sc-card)' }}>
-                    <h3 className="text-sm font-bold">เลน API แยก (Separate Cheap Lane)</h3>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {[
-                        { id: 'profile', label: 'ST Profile' },
-                        { id: 'custom', label: 'Custom API' },
-                        { id: 'native', label: 'Native ST' },
-                      ].map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            const next = storage.saveGlobalSettings({ api: { ...settings.api, laneMode: opt.id } });
-                            setSettings({ ...next });
-                          }}
-                          className={`py-2 px-2 rounded-lg text-xs font-semibold cursor-pointer ${
-                            settings.api.laneMode === opt.id ? 'sc-accent-bg' : 'sc-surface-alt sc-text-muted'
-                          }`}
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold">Dual SillyCore Lanes (แยกเลนสแกน &amp; สร้างสรรค์)</h3>
+                        <p className="text-[11px] sc-text-muted mt-0.5">
+                          เลือก Connection Profile, Custom API (Sync Models + Ping) หรือ Native ST แยกอิสระ
+                        </p>
+                      </div>
+                      <span className="font-mono-tabular text-[11px] font-bold sc-accent-text shrink-0">v1.5.0</span>
+                    </div>
+
+                    {(['scanner', 'studio'] as const).map((laneKey) => {
+                      const isStudio = laneKey === 'studio';
+                      const lanes = settings.api?.lanes || {};
+                      const rawLane = lanes[laneKey] || {};
+                      const sameAsScanner = isStudio && rawLane.sameAsScanner !== false;
+                      const activeMode = rawLane.laneMode || settings.api?.laneMode || 'profile';
+                      const badgeColor = laneKey === 'scanner' ? '#38bdf8' : '#c084fc';
+                      const updateLane = (patch: Record<string, any>) => {
+                        const next = storage.saveGlobalSettings({
+                          api: {
+                            ...settings.api,
+                            lanes: {
+                              scanner: lanes.scanner || {},
+                              studio: lanes.studio || {},
+                              [laneKey]: { ...rawLane, ...patch },
+                            },
+                            ...(laneKey === 'scanner' && patch.laneMode ? { laneMode: patch.laneMode } : {}),
+                            ...(laneKey === 'scanner' && patch.model !== undefined ? { bgModel: patch.model } : {}),
+                          },
+                        });
+                        setSettings({ ...next });
+                      };
+                      return (
+                        <div
+                          key={laneKey}
+                          className="rounded-xl border sc-hairline p-3 space-y-2.5"
+                          style={{ background: 'var(--sc-surface-alt)' }}
                         >
-                          {opt.label}
-                        </button>
-                      ))}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                                  style={{
+                                    color: badgeColor,
+                                    background: `color-mix(in srgb, ${badgeColor} 16%, transparent)`,
+                                    border: `1px solid color-mix(in srgb, ${badgeColor} 40%, transparent)`,
+                                  }}
+                                >
+                                  {isStudio ? 'Studio Lane' : 'Scanner Lane'}
+                                </span>
+                                <span className="text-xs font-bold">
+                                  {isStudio ? 'งานสร้างสรรค์ในแผง' : 'งานสแกนพื้นหลัง / Auto-Scan'}
+                                </span>
+                              </div>
+                              <p className="text-[11px] sc-text-muted mt-0.5">
+                                {isStudio
+                                  ? 'Reply Studio · Director · NPC Forge · Prose · Phone · เสนอจุดเชื่อม Atlas'
+                                  : 'Relations · ผังใย NPC · World Atlas · จัดวาง NPC · Timeline · Lorebook Extract'}
+                              </p>
+                            </div>
+                            {isStudio && (
+                              <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold sc-text-muted whitespace-nowrap cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={sameAsScanner}
+                                  onChange={(e) => updateLane({ sameAsScanner: e.target.checked })}
+                                />
+                                ตาม Scanner
+                              </label>
+                            )}
+                          </div>
+
+                          {!sameAsScanner && (
+                            <div className="space-y-2">
+                              <div className="grid grid-cols-3 gap-1.5">
+                                {[
+                                  { id: 'profile', label: 'ST Profile' },
+                                  { id: 'custom', label: 'Custom API' },
+                                  { id: 'native', label: 'Native ST' },
+                                ].map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => updateLane({ laneMode: opt.id })}
+                                    className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                                      activeMode === opt.id ? 'sc-accent-bg' : 'sc-surface sc-text-muted'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                              {activeMode === 'profile' && (
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] sc-text-muted">ใน SillyTavern จริงจะมีรายการ Connection Profile จาก ST ให้เลือกและกดทดสอบได้ทันที</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      updateLane({
+                                        lastTest: {
+                                          ok: false,
+                                          latencyMs: 0,
+                                          message: 'Workbench Preview อยู่นอก SillyTavern — เปิดส่วนเสริมใน ST เพื่อทดสอบโปรไฟล์จริง',
+                                        },
+                                      });
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg sc-accent-bg text-[11px] font-bold whitespace-nowrap cursor-pointer shrink-0"
+                                  >
+                                    ทดสอบโปรไฟล์
+                                  </button>
+                                </div>
+                              )}
+                              {activeMode === 'custom' && (
+                                <div className="space-y-1.5">
+                                  <input
+                                    type="url"
+                                    placeholder="Base URL เช่น https://openrouter.ai/api/v1"
+                                    value={rawLane.apiUrl || ''}
+                                    onChange={(e) => updateLane({ apiUrl: e.target.value })}
+                                    className="w-full rounded-lg border sc-hairline px-2.5 py-1.5 text-[11px]"
+                                    style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                                  />
+                                  <div className="flex gap-1.5">
+                                    <input
+                                      type={laneShowKey[laneKey] ? 'text' : 'password'}
+                                      placeholder="API Key (เก็บเฉพาะในเครื่อง)"
+                                      value={rawLane.apiKey || ''}
+                                      onChange={(e) => updateLane({ apiKey: e.target.value })}
+                                      className="flex-1 rounded-lg border sc-hairline px-2.5 py-1.5 text-[11px]"
+                                      style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setLaneShowKey((p) => ({ ...p, [laneKey]: !p[laneKey] }))}
+                                      className="px-2.5 py-1.5 rounded-lg border sc-hairline text-[10.5px] font-semibold cursor-pointer"
+                                      style={{ background: 'var(--sc-surface)' }}
+                                    >
+                                      {laneShowKey[laneKey] ? 'ซ่อน' : 'ดู'}
+                                    </button>
+                                  </div>
+                                  <div className="flex gap-1.5 flex-wrap">
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(laneBusy[`${laneKey}_sync`])}
+                                      onClick={async () => {
+                                        setLaneBusy((p) => ({ ...p, [`${laneKey}_sync`]: true }));
+                                        try {
+                                          const res = await fetchCustomApiModels({ apiUrl: rawLane.apiUrl || '', apiKey: rawLane.apiKey || '' });
+                                          updateLane({
+                                            ...(res.ok && res.models.length ? { syncedModels: res.models, model: rawLane.model || res.models[0] } : {}),
+                                            lastTest: { ok: res.ok, latencyMs: res.latencyMs, message: res.message },
+                                          });
+                                        } finally {
+                                          setLaneBusy((p) => ({ ...p, [`${laneKey}_sync`]: false }));
+                                        }
+                                      }}
+                                      className="px-2.5 py-1.5 rounded-lg border sc-hairline text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                                      style={{ background: 'var(--sc-surface)' }}
+                                    >
+                                      {laneBusy[`${laneKey}_sync`] ? 'กำลัง Sync...' : 'Sync Models'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(laneBusy[`${laneKey}_test`])}
+                                      onClick={async () => {
+                                        setLaneBusy((p) => ({ ...p, [`${laneKey}_test`]: true }));
+                                        try {
+                                          const res = await testLaneConnection({ apiConfig: settings.api || {}, lane: laneKey });
+                                          updateLane({ lastTest: { ok: res.ok, latencyMs: res.latencyMs, message: res.message } });
+                                        } finally {
+                                          setLaneBusy((p) => ({ ...p, [`${laneKey}_test`]: false }));
+                                        }
+                                      }}
+                                      className="px-2.5 py-1.5 rounded-lg sc-accent-bg text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                                    >
+                                      {laneBusy[`${laneKey}_test`] ? 'กำลังทดสอบ...' : 'ทดสอบการเชื่อมต่อ'}
+                                    </button>
+                                  </div>
+                                  {Array.isArray(rawLane.syncedModels) && rawLane.syncedModels.length > 0 && (
+                                    <select
+                                      value={rawLane.model || ''}
+                                      onChange={(e) => e.target.value && updateLane({ model: e.target.value })}
+                                      className="w-full rounded-lg border sc-hairline px-2.5 py-1.5 text-[11px]"
+                                      style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                                    >
+                                      <option value="">— เลือกจาก {rawLane.syncedModels.length} โมเดลที่ซิงก์ —</option>
+                                      {rawLane.syncedModels.map((m: string) => (
+                                        <option key={m} value={m}>{m}</option>
+                                      ))}
+                                    </select>
+                                  )}
+                                  <div className="grid grid-cols-2 gap-1.5">
+                                    <input
+                                      type="text"
+                                      placeholder="Model เช่น gemini-2.5-flash"
+                                      value={rawLane.model || ''}
+                                      onChange={(e) => updateLane({ model: e.target.value })}
+                                      className="rounded-lg border sc-hairline px-2.5 py-1.5 text-[11px]"
+                                      style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                                    />
+                                    <input
+                                      type="number"
+                                      min={512}
+                                      max={32768}
+                                      step={512}
+                                      value={rawLane.maxTokens || (isStudio ? 4096 : 2048)}
+                                      onChange={(e) => updateLane({ maxTokens: Math.max(512, Math.min(32768, Number(e.target.value) || 2048)) })}
+                                      className="rounded-lg border sc-hairline px-2.5 py-1.5 text-[11px] font-mono-tabular"
+                                      style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                              {rawLane.lastTest?.message && (
+                                <div
+                                  className="px-2.5 py-2 rounded-lg border text-[11px] leading-snug"
+                                  style={{
+                                    borderColor: rawLane.lastTest.ok ? 'rgba(52,211,153,0.4)' : 'rgba(248,113,113,0.4)',
+                                    background: rawLane.lastTest.ok ? 'rgba(52,211,153,0.1)' : 'rgba(248,113,113,0.1)',
+                                    color: rawLane.lastTest.ok ? '#34d399' : '#f87171',
+                                  }}
+                                >
+                                  <strong>{rawLane.lastTest.ok ? '✓ พร้อมใช้งาน' : '✕ ตรวจสอบการเชื่อมต่อ'}</strong>
+                                  {rawLane.lastTest.latencyMs > 0 && <span className="font-mono-tabular ml-1.5">{rawLane.lastTest.latencyMs}ms</span>}
+                                  <div style={{ color: 'var(--sc-text)' }} className="mt-0.5">{rawLane.lastTest.message}</div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {/* Per-Module Lane Override (v1.5.0) */}
+                    {(() => {
+                      const overrides = (settings.api?.laneOverrides || {}) as Record<string, string>;
+                      const activeCount = Object.values(overrides).filter((v) => v === 'scanner' || v === 'studio' || v === 'native').length;
+                      return (
+                        <details
+                          className="rounded-xl border sc-hairline px-3 py-2"
+                          style={{ background: 'var(--sc-surface-alt)' }}
+                        >
+                          <summary className="text-[11.5px] font-bold cursor-pointer flex items-center justify-between gap-2">
+                            <span>เลือกเลนรายโมดูล (Per-Module Override)</span>
+                            <span className="font-mono-tabular text-[10.5px]" style={{ color: activeCount ? 'var(--sc-accent)' : 'var(--sc-text-muted)' }}>
+                              {activeCount ? `กำหนดเอง ${activeCount} โมดูล` : 'ใช้ค่าเริ่มต้นทั้งหมด'}
+                            </span>
+                          </summary>
+                          <p className="text-[10.5px] sc-text-muted mt-1 mb-1.5">
+                            กำหนดให้โมดูลเฉพาะทางข้ามไปใช้ Scanner, Studio หรือ Native ST แยกได้อิสระ
+                          </p>
+                          <div className="divide-y sc-hairline">
+                            {LANE_OVERRIDE_MODULES.map((m) => {
+                              const cur = overrides[m.id] || '';
+                              const defLabel = m.defaultLane === 'scanner' ? 'Scanner' : 'Studio';
+                              return (
+                                <div key={m.id} className="py-1.5 flex items-center justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[11px] font-semibold truncate">{m.label}</div>
+                                    <div className="text-[9.5px] sc-text-muted">ค่าเริ่มต้น: {defLabel}</div>
+                                  </div>
+                                  <select
+                                    value={cur}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      const nextOverrides = { ...overrides };
+                                      if (val === 'scanner' || val === 'studio' || val === 'native') {
+                                        nextOverrides[m.id] = val;
+                                      } else {
+                                        delete nextOverrides[m.id];
+                                      }
+                                      const next = storage.saveGlobalSettings({
+                                        api: { ...settings.api, laneOverrides: nextOverrides },
+                                      });
+                                      setSettings({ ...next });
+                                    }}
+                                    className="rounded-lg border sc-hairline px-2 py-1 text-[10.5px]"
+                                    style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                                  >
+                                    <option value="">ตามค่าเริ่มต้น ({defLabel})</option>
+                                    <option value="scanner">ใช้ Scanner Lane</option>
+                                    <option value="studio">ใช้ Studio Lane</option>
+                                    <option value="native">ใช้ Native ST</option>
+                                  </select>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </details>
+                      );
+                    })()}
+                  </div>
+
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold">Unified Auto-Scan Scheduler</h3>
+                        <p className="text-[11px] sc-text-muted mt-0.5">
+                          ตั้งเวลาสแกนอัตโนมัติทีละคิวผ่าน Scanner Lane (ค่าเริ่มต้นปิดไว้เพื่อไม่เปลือง Token)
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={settings.autoScan?.enabled !== false}
+                        onChange={(v) => {
+                          const next = storage.saveGlobalSettings({
+                            autoScan: { ...(settings.autoScan || {}), enabled: v },
+                          });
+                          setSettings({ ...next });
+                        }}
+                        label="Auto-Scan Scheduler"
+                      />
+                    </div>
+                    <div className="divide-y sc-hairline">
+                      {[
+                        { id: 'relations', label: 'Relations · ค่าความสัมพันธ์', def: 3, isLocal: false },
+                        { id: 'relations_web', label: 'Relations Web · ใยความสัมพันธ์ NPC', def: 5, isLocal: false },
+                        { id: 'world', label: 'World Atlas · พิกัด & ไอเทม', def: 3, isLocal: false },
+                        { id: 'timeline', label: 'Timeline · สรุปเหตุการณ์ & สมอ', def: 4, isLocal: false },
+                        { id: 'prose', label: 'Prose Guard · ตรวจคำซ้ำภาษาไทย', def: 3, isLocal: true },
+                      ].map((row) => {
+                        const tasks = settings.autoScan?.tasks || {};
+                        const t = tasks[row.id] || { enabled: false, everyN: row.def };
+                        const updateTask = (patch: Record<string, any>) => {
+                          const next = storage.saveGlobalSettings({
+                            autoScan: {
+                              ...(settings.autoScan || { enabled: true }),
+                              tasks: { ...tasks, [row.id]: { ...t, ...patch } },
+                            },
+                          });
+                          setSettings({ ...next });
+                        };
+                        return (
+                          <div key={row.id} className="py-2.5 flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-semibold flex items-center gap-1.5 flex-wrap">
+                                <span className="truncate">{row.label}</span>
+                                {row.isLocal && (
+                                  <span
+                                    className="font-mono-tabular text-[9.5px] px-1.5 py-0.5 rounded-full font-bold"
+                                    style={{
+                                      color: '#34d399',
+                                      background: 'rgba(52,211,153,0.14)',
+                                      border: '1px solid rgba(52,211,153,0.35)',
+                                    }}
+                                  >
+                                    0 API
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 mt-1">
+                                <select
+                                  value={t.everyN || row.def}
+                                  onChange={(e) => updateTask({ everyN: Number(e.target.value) || row.def })}
+                                  className="rounded-lg border sc-hairline px-2 py-0.5 text-[11px]"
+                                  style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                                >
+                                  {[1, 2, 3, 4, 5, 8, 10].map((n) => (
+                                    <option key={n} value={n}>ทุก {n} ข้อความ</option>
+                                  ))}
+                                </select>
+                                <span className="text-[10.5px] font-mono-tabular sc-text-muted">
+                                  {t.enabled ? (row.isLocal ? 'รอครบคิว · 0 API' : 'รอครบคิว · Scanner') : 'ปิดอยู่'}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  showToast(
+                                    row.isLocal
+                                      ? `จำลองสแกน ${row.label} ในเครื่องสำเร็จ (0 API)`
+                                      : `จำลองคิวสแกน ${row.label} ผ่าน Scanner Lane แล้ว`
+                                  )
+                                }
+                                className="px-2 py-1 rounded-lg border sc-hairline text-[10.5px] font-semibold cursor-pointer"
+                                style={{ background: 'var(--sc-surface-alt)' }}
+                              >
+                                สแกนเลย
+                              </button>
+                              <ToggleSwitch
+                                checked={Boolean(t.enabled)}
+                                onChange={(v) => updateTask({ enabled: v })}
+                                label={row.label}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -1717,30 +2090,133 @@ export default function App() {
               )}
 
               {controlSubTab === 'inspector' && (
-                <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
-                  <div className="flex justify-between items-baseline">
-                    <h3 className="text-sm font-bold">Prompt ที่กำลังฉีดเข้า ST</h3>
-                    <span className="font-mono-tabular text-xs font-semibold sc-accent-text">
-                      รวม {injectionSnapshot.totalTokens} tokens
-                    </span>
-                  </div>
-                  {injectionSnapshot.items.length === 0 ? (
-                    <p className="text-xs sc-text-muted">0 tokens — ยังไม่มีโมดูลที่ฉีด Prompt</p>
-                  ) : (
-                    injectionSnapshot.items.map((item) => (
-                      <div key={item.moduleId} className="pt-2.5 border-t sc-hairline space-y-1.5">
-                        <div className="flex justify-between text-xs font-semibold">
-                          <span>{item.label}</span>
-                          <span className="font-mono-tabular">{item.tokens}t</span>
+                <div className="space-y-3">
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
+                    <div className="flex justify-between items-baseline gap-2 flex-wrap">
+                      <h3 className="text-sm font-bold">Live Prompt Inspector (จัดการบล็อกก่อนส่ง)</h3>
+                      <span className="font-mono-tabular text-xs font-semibold sc-accent-text">
+                        ส่งจริง {injectionSnapshot.totalTokens}t
+                        {injectionSnapshot.mutedTokens ? ` · ปิดไว้ ${injectionSnapshot.mutedTokens}t` : ''}
+                      </span>
+                    </div>
+                    <p className="text-[11px] sc-text-muted">
+                      ปิดรอบนี้เพื่อกันบล็อกออกจากเทิร์นถัดไปทันที (0 tokens ส่งเข้า ST) หรือลบออกจนกว่าโมดูลจะเขียนใหม่
+                    </p>
+                    <button
+                      type="button"
+                      disabled={!injectionSnapshot.combinedPreview}
+                      onClick={() => setShowCombinedPrompt((v) => !v)}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer disabled:opacity-40 ${
+                        showCombinedPrompt ? 'sc-accent-bg border-transparent' : 'sc-hairline'
+                      }`}
+                      style={showCombinedPrompt ? undefined : { background: 'var(--sc-surface-alt)' }}
+                    >
+                      {showCombinedPrompt ? 'ซ่อน Prompt รวม' : 'ดู Prompt รวมทั้งหมดก่อนส่ง'}
+                    </button>
+                    {showCombinedPrompt && injectionSnapshot.combinedPreview && (
+                      <pre
+                        className="p-2.5 rounded-lg border sc-hairline text-[11px] font-mono-tabular whitespace-pre-wrap break-words max-h-60 overflow-y-auto"
+                        style={{ background: 'var(--sc-input-bg)' }}
+                      >
+                        {injectionSnapshot.combinedPreview}
+                      </pre>
+                    )}
+                    {injectionSnapshot.items.length === 0 ? (
+                      <p className="text-xs sc-text-muted">0 tokens — ยังไม่มีโมดูลที่ฉีด Prompt</p>
+                    ) : (
+                      injectionSnapshot.items.map((item) => (
+                        <div key={item.moduleId} className="pt-2.5 border-t sc-hairline space-y-1.5">
+                          <div className="flex justify-between items-center gap-2 flex-wrap">
+                            <div className="min-w-0">
+                              <span className="text-xs font-bold">{item.label}</span>
+                              <span className="font-mono-tabular text-[11px] sc-accent-text ml-1.5">{item.tokens}t</span>
+                              <div className="font-mono-tabular text-[10px] sc-text-muted">
+                                {item.slotKey} · {item.position === 0 ? 'System' : `In-Chat D${item.depth}`}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  injector.muteSlot(item.moduleId, true);
+                                  setInjectionSnapshot(injector.getSnapshot());
+                                  showToast(`ปิด "${item.label}" ในรอบถัดไปแล้ว (0t)`);
+                                }}
+                                className="px-2.5 py-1 rounded-lg border sc-hairline text-[10.5px] font-semibold cursor-pointer"
+                                style={{ background: 'var(--sc-surface-alt)' }}
+                              >
+                                ปิดรอบนี้
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  injector.deleteSlot(item.moduleId);
+                                  setInjectionSnapshot(injector.getSnapshot());
+                                  showToast(`ลบ "${item.label}" ออกจาก Inspector แล้ว`);
+                                }}
+                                className="px-2 py-1 rounded-lg border sc-hairline text-[10.5px] font-semibold cursor-pointer"
+                                style={{ color: 'var(--sc-danger)' }}
+                              >
+                                ลบ
+                              </button>
+                            </div>
+                          </div>
+                          <pre
+                            className="p-2.5 rounded-lg border sc-hairline text-[11px] font-mono-tabular whitespace-pre-wrap break-words sc-text-muted max-h-40 overflow-y-auto"
+                            style={{ background: 'var(--sc-input-bg)' }}
+                          >
+                            {item.text}
+                          </pre>
                         </div>
-                        <pre
-                          className="p-2.5 rounded-lg border sc-hairline text-[11px] font-mono-tabular whitespace-pre-wrap sc-text-muted max-h-36 overflow-y-auto"
-                          style={{ background: 'var(--sc-input-bg)' }}
-                        >
-                          {item.text}
-                        </pre>
+                      ))
+                    )}
+                  </div>
+
+                  {injectionSnapshot.mutedItems && injectionSnapshot.mutedItems.length > 0 && (
+                    <div
+                      className="rounded-2xl border p-4 space-y-2"
+                      style={{ background: 'var(--sc-card)', borderColor: 'rgba(251,191,36,0.38)' }}
+                    >
+                      <div className="flex justify-between items-baseline">
+                        <h3 className="text-xs font-bold" style={{ color: '#fbbf24' }}>
+                          บล็อกที่ปิดไว้ชั่วคราว ({injectionSnapshot.mutedItems.length})
+                        </h3>
+                        <span className="font-mono-tabular text-[11px]" style={{ color: '#fbbf24' }}>0t ส่งออก</span>
                       </div>
-                    ))
+                      {injectionSnapshot.mutedItems.map((item) => (
+                        <div key={item.moduleId} className="flex items-center justify-between gap-2 pt-2 border-t sc-hairline">
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold opacity-80">
+                              {item.label} <span className="font-mono-tabular text-[10.5px] sc-text-muted">({item.tokens}t)</span>
+                            </div>
+                            <div className="text-[10.5px] sc-text-muted">ถูกกันออกจากเทิร์นถัดไปแล้ว</div>
+                          </div>
+                          <div className="flex gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                injector.muteSlot(item.moduleId, false);
+                                setInjectionSnapshot(injector.getSnapshot());
+                                showToast(`เปิดคืน "${item.label}" แล้ว`);
+                              }}
+                              className="px-2.5 py-1 rounded-lg sc-accent-bg text-[10.5px] font-bold cursor-pointer"
+                            >
+                              เปิดคืน
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                injector.deleteSlot(item.moduleId);
+                                setInjectionSnapshot(injector.getSnapshot());
+                              }}
+                              className="px-2 py-1 rounded-lg border sc-hairline text-[10.5px] sc-text-muted cursor-pointer"
+                            >
+                              ลบ
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               )}
@@ -1796,6 +2272,17 @@ export default function App() {
               timelineData={demoTimeline}
               hiddenArchive={demoHiddenArchive}
               simulatedChat={demoSimChat}
+              autoScanTask={settings.autoScan?.tasks?.timeline}
+              onUpdateAutoScanTask={(patch) => {
+                const tasks = settings.autoScan?.tasks || {};
+                const next = storage.saveGlobalSettings({
+                  autoScan: {
+                    ...(settings.autoScan || { enabled: true }),
+                    tasks: { ...tasks, timeline: { enabled: false, everyN: 4, ...(tasks.timeline || {}), ...patch } },
+                  },
+                });
+                setSettings({ ...next });
+              }}
               onToggle={(v) => toggleModule('timeline', v)}
               onChangeMode={(m) => changeMode('timeline', m)}
               onChangeTimeline={setDemoTimeline}
@@ -2015,6 +2502,17 @@ export default function App() {
               mode={settings.modules.relations?.mode || 'piggyback'}
               config={settings.relations}
               npcs={demoRelations}
+              autoScanTasks={settings.autoScan?.tasks || {}}
+              onUpdateAutoScanTask={(taskId, patch) => {
+                const tasks = settings.autoScan?.tasks || {};
+                const next = storage.saveGlobalSettings({
+                  autoScan: {
+                    ...(settings.autoScan || { enabled: true }),
+                    tasks: { ...tasks, [taskId]: { enabled: false, everyN: 3, ...(tasks[taskId] || {}), ...patch } },
+                  },
+                });
+                setSettings({ ...next });
+              }}
               onToggle={(v) => toggleModule('relations', v)}
               onChangeMode={(m) => changeMode('relations', m)}
               onUpdateConfig={(patch) => {
@@ -2034,6 +2532,18 @@ export default function App() {
               mode={settings.modules.world?.mode || 'piggyback'}
               config={settings.world}
               worldData={demoWorld}
+              knownCastNames={Object.keys(demoRelations)}
+              autoScanTask={settings.autoScan?.tasks?.world}
+              onUpdateAutoScanTask={(patch) => {
+                const tasks = settings.autoScan?.tasks || {};
+                const next = storage.saveGlobalSettings({
+                  autoScan: {
+                    ...(settings.autoScan || { enabled: true }),
+                    tasks: { ...tasks, world: { enabled: false, everyN: 3, ...(tasks.world || {}), ...patch } },
+                  },
+                });
+                setSettings({ ...next });
+              }}
               onToggle={(v) => toggleModule('world', v)}
               onChangeMode={(m) => changeMode('world', m)}
               onUpdateConfig={(patch) => {
@@ -2052,6 +2562,17 @@ export default function App() {
             <ProseGuardPreviewPane
               enabled={Boolean(settings.modules.prose?.enabled)}
               proseConfig={settings.prose || createDefaultProseConfig()}
+              autoScanTask={settings.autoScan?.tasks?.prose}
+              onUpdateAutoScanTask={(patch) => {
+                const tasks = settings.autoScan?.tasks || {};
+                const next = storage.saveGlobalSettings({
+                  autoScan: {
+                    ...(settings.autoScan || { enabled: true }),
+                    tasks: { ...tasks, prose: { enabled: false, everyN: 3, ...(tasks.prose || {}), ...patch } },
+                  },
+                });
+                setSettings({ ...next });
+              }}
               onToggle={(v) => toggleModule('prose', v)}
               onChangeProse={(nextProse) => {
                 const next = storage.saveGlobalSettings({ prose: nextProse });

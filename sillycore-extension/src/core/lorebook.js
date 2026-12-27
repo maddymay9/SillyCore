@@ -788,6 +788,8 @@ export async function extractCanonFromActiveLorebooks({
         systemPrompt,
         userPrompt: `[LOREBOOK ENTRIES]\n${snippet}`,
         apiConfig,
+        lane: 'scanner',
+        moduleId: 'lorebook',
         maxTokens: 2048,
         temperature: 0.25,
       });

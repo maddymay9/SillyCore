@@ -15,6 +15,7 @@ import { syncWorldInjection } from './src/modules/worldState.js';
 import { syncProseInjection, tickProseCoolingPool } from './src/modules/prose.js';
 import { syncTimelineInjection } from './src/modules/timeline.js';
 import { syncPhoneInjection } from './src/modules/phone.js';
+import { scheduleAutoScanAfterTurn, clearPendingAutoScan } from './src/core/autoScanScheduler.js';
 import { SillyCorePanel } from './src/ui/panel.js';
 import { SillyCoreQuickBar } from './src/ui/quickBar.js';
 
@@ -147,6 +148,16 @@ async function handleAssistantMessage(messageIndex) {
   // 6. Re-sync Relations, World, Prose & Auto-Recall directives after Piggyback updates
   await syncAllDirectives();
   await syncAutoMemoryRecall();
+
+  // 7. Phase 5.3 Unified Auto-Scan Scheduler (debounced, sequential on Scanner Lane)
+  scheduleAutoScanAfterTurn({
+    chatId,
+    getChatMessages: () => getContext()?.chat || [],
+    onComplete: async () => {
+      await syncAllDirectives();
+      await syncAutoMemoryRecall();
+    },
+  });
 }
 
 function mountMenuButton() {
@@ -192,6 +203,7 @@ function initSillyCore() {
   if (eventSource && event_types) {
     if (event_types.CHAT_CHANGED) {
       eventSource.on(event_types.CHAT_CHANGED, async () => {
+        clearPendingAutoScan();
         const chatId = getCurrentChatId();
         eventBus.emit('chat:changed', { chatId });
         syncAllDirectives();

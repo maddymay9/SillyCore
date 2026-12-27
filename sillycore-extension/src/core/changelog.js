@@ -4,12 +4,166 @@
  * Always update this file alongside manifest.json, PROJECT_MASTER.md, and CHANGELOG.md.
  */
 
-export const APP_VERSION = '1.1.0';
-export const RELEASE_DATE = '2026-12-26';
-export const RELEASE_DATE_TH = '26 ธันวาคม 2026';
-export const CURRENT_PHASE = 'Phase 5.1 (v1.1.0) — Lorebook & Canon Intelligence, Director v3 Pacing/Tension Meter & Targeted Hook Picker, Optional Tactile SFX';
+export const APP_VERSION = '1.5.1';
+export const RELEASE_DATE = '2026-12-27';
+export const RELEASE_DATE_TH = '27 ธันวาคม 2026';
+export const CURRENT_PHASE = 'Phase 5.5.1 (v1.5.1) — Relationship Web Arrow Direction (NPC → {{user}}) & Live ST Persona Name';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '1.5.1',
+    date: '2026-12-27',
+    dateThai: '27 ธ.ค. 2026',
+    phase: 'Phase 5.5.1',
+    title: 'Phase 5.5.1 — แก้ทิศลูกศรผังใยสัมพันธ์ (NPC → {{user}}) + ดึงชื่อ Persona จริงใน SillyTavern',
+    summary:
+      'ปรับทิศทางเส้นและหัวลูกศรในผังใยสัมพันธ์ให้ชี้จากตัวละคร NPC พุ่งเข้าหาศูนย์กลางผู้เล่น (NPC → {{user}}) ตรงตามความหมายว่าเป็นความรู้สึกของตัวละครที่มีต่อผู้เล่น พร้อมตัดปลายเส้นให้หัวลูกศรแตะขอบวงกลมพอดีและดึงชื่อ {{user}} จริงจาก SillyTavern Context อัตโนมัติ',
+    highlights: [
+      {
+        category: 'Relationship Web Arrow Direction (NPC → {{user}})',
+        text: 'กลับทิศทางเส้นและข้อมูลการ์ดรายละเอียดจากเดิมที่ชี้ ผู้เล่น → NPC ให้เป็น NPC → {{user}} ทุกเส้น พร้อมตัดปลายเส้นโค้ง (trimQuadEndToRim) และใช้หัวลูกศรแบบ userSpaceOnUse ให้ขนาดคมชัดสม่ำเสมอไม่จมใต้วงกลมตัวละครทั้งสาย NPC → {{user}} และสายสองฝั่ง NPC ↔ NPC',
+      },
+      {
+        category: 'Live SillyTavern {{user}} Persona Name',
+        text: 'เพิ่มฟังก์ชัน resolveActivePlayerLabel() อ่านชื่อ Persona จริงจาก SillyTavern.getContext().name1 (รองรับ fallback substituteParams("{{user}}")) มาแสดงบนวงกลมศูนย์กลางและข้อความรายละเอียดโดยอัตโนมัติ (ปรับขนาดตัวอักษรอัตโนมัติเมื่อชื่อยาว และแสดงชื่อเต็มบน tooltip)',
+      },
+    ],
+  },
+  {
+    version: '1.5.0',
+    date: '2026-12-27',
+    dateThai: '27 ธ.ค. 2026',
+    phase: 'Phase 5.5',
+    title: 'Phase 5.5 — ปิดช่องว่างครบ 6 จุด: Prose Auto-Scan (0 API), ของวางทิ้งในห้อง + ล็อคตำแหน่ง NPC, ปักหมุดล็อคเส้นสัมพันธ์, Piggyback สองฝั่ง & เลือกเลนรายโมดูล',
+    summary:
+      'เก็บตกทุกช่องว่างที่ตรวจพบจากการเทียบแผนงานกับโค้ดจริงจนครบ 100% ไร้ช่องโหว่ ทั้งฝั่ง Native SillyTavern Extension และ React Preview Workbench: เชื่อม Prose เข้า Unified Auto-Scan Scheduler แบบ 0 API (พร้อมตัวเลือกส่งเข้า Cooling Pool อัตโนมัติ), เติม World Atlas v4 ให้สมบูรณ์ด้วยสิ่งของวางทิ้งไว้ในห้อง (Room Dropped Items + ป้ายกล่องบน Blueprint SVG), บังคับกฎ 1-NPC-1-ห้อง + ล็อคตำแหน่ง NPC กัน AI ย้าย, เพิ่มปักหมุดล็อคเส้นความสัมพันธ์ NPC↔NPC และรองรับความรู้สึกสองฝั่งใน Piggyback, เพิ่ม Dropdown เลือกเลนรายโมดูล (Per-Module Lane Override), และซิงก์แถบ Inline Auto-Scan ครบทุกหน้าใน Workbench',
+    highlights: [
+      {
+        category: 'Prose Auto-Scan (0 API) in Unified Scheduler',
+        text: 'เชื่อมงาน prose เข้า autoScanScheduler.js (ทำงานในเครื่องฟรี 0 API ระบุป้าย 0 API ชัดเจน), รองรับตัวเลือกส่งคำซ้ำ ≥ เกณฑ์เข้า Cooling Pool อัตโนมัติ, บันทึก hotPhrases ต่อแชท และแสดงแถบ Inline Auto-Scan Strip ในหน้า Prose Guard พร้อมแก้ข้อความสถานะ world ใน Scheduler',
+      },
+      {
+        category: 'World Atlas v4 Complete — Room Dropped Items & Strict 1-NPC-1-Room',
+        text: 'รองรับสิ่งของที่วางทิ้งไว้ในห้อง (locationId บน inventory + ป้ายไอคอนกล่องพร้อมตัวเลขบน Blueprint SVG + แผงเก็บเข้ากระเป๋า/วางจากกระเป๋า/วางของใหม่ใน Room Inspector + ฉีดเข้า Prompt & รองรับผ่าน Piggyback/AI Scan), บังคับกฎ 1 NPC อยู่ได้ 1 ห้องใน upsertWorldLocation และให้ scanWorldSeparateLane จัดวาง NPC ครบทั้งแผนที่เมื่อเปิด autoPlaceMode',
+      },
+      {
+        category: 'Pin / Lock Protection & Two-Sided Piggyback npcLinks',
+        text: 'เพิ่มปุ่มปักหมุดล็อค (pinned) บนเส้นความสัมพันธ์ NPC↔NPC และปุ่มแม่กุญแจล็อคตำแหน่ง NPC (lockedNpcPositions) บน World Room Inspector กันไม่ให้ Auto-Scan/Auto-Place/Piggyback เขียนทับ พร้อมอัปเกรด piggyback.js และ modulesRegistry.js ให้รองรับความรู้สึกสองฝั่ง (feelingAB/feelingBA)',
+      },
+      {
+        category: 'Per-Module Lane Override & Workbench 1:1 Parity',
+        text: 'เพิ่มเมนูพับเก็บ "เลือกเลนรายโมดูล (Per-Module Override)" ในการ์ด Dual SillyCore Lanes ให้กำหนดข้ามเลน (Scanner / Studio / Native ST) แยกได้ครบทุกโมดูล, ซิงก์แถบ Inline Auto-Scan Strip ครบทุกหน้าใน React Preview Workbench และอัปเดต Metadata ใน modulesRegistry.js ให้ตรงโค้ดจริงทุกตัว',
+      },
+    ],
+  },
+  {
+    version: '1.4.0',
+    date: '2026-12-26',
+    dateThai: '26 ธ.ค. 2026',
+    phase: 'Phase 5.4',
+    title: 'Phase 5.4 — แก้แล็ก Termux/Android, สีสายใยตรงสถานะจริง, ใยสัมพันธ์สองฝั่ง + ขอบเขต AI สแกน, Sync Models / Ping API & Live Prompt Inspector',
+    summary:
+      'อัปเดตใหญ่ตามฟีดแบ็กการใช้งานจริงทั้ง 7 ข้อ: ตัดเอฟเฟกต์ blur/SVG filter/แอนิเมชันวนลูปที่ทำให้ Termux บน Android หน่วงหรือเด้ง, ปรับสีและไอคอนการ์ด Bond Hero ให้สะท้อนสถานะความสัมพันธ์จริงแทนสีชมพูเหมาทั้งหมด, เพิ่มขอบเขต AI สแกนใยสัมพันธ์ (ล่าสุด/แรกสุด/ช่วง/ทั้งหมด) พร้อมแสดงความรู้สึกสองฝั่ง A→B กับ B→A แบบลูกศรคู่และข้อความไม่ถูกตัดจบ, เติมปุ่ม Sync Models / ทดสอบโปรไฟล์ / ทดสอบเชื่อมต่อ API จริง, และอัปเกรด Prompt Inspector ให้ดูข้อความรวมพร้อมปิดชั่วคราวหรือลบได้รายบล็อก',
+    highlights: [
+      {
+        category: 'Performance / Android Termux Stability',
+        text: 'ลบ backdrop-filter: blur ซ้อนกัน, SVG feGaussianBlur และแอนิเมชัน CSS วนลูปไม่รู้จบ เพิ่ม contain: layout style paint บน Modal และหน่วงเวลา (debounce) ช่องค้นหาใน Memory / World KB / Timeline เพื่อลดอาการกระตุกและกิน RAM บนมือถือ',
+      },
+      {
+        category: 'Semantic Bond Colors & Accurate Romance %',
+        text: 'เปลี่ยนสีขอบ/ออร่า/ตราการ์ด Bond Hero ให้ตรงสถานะจริง (ตึงเครียด=แดง, เป็นกลาง=เทา, เพื่อน=ฟ้า, สนิท=ทอง, แอบชอบ=โรส, คนรัก=ชมพู) โดยค่า romance: 0 จะแสดง 0% และไม่ขึ้นหัวใจชมพูหลอกตา',
+      },
+      {
+        category: 'Two-Sided NPC↔NPC Feelings, Unclipped Notes & AI Scan Scope',
+        text: 'เพิ่มตัวเลือกขอบเขตการสแกนในหน้าใยสัมพันธ์ (recent / first / range / all), โหมดสลับดู "สถานะ (A↔B)" กับ "ความรู้สึกสองฝั่ง (A→B)" ด้วยลูกศรโค้งคู่พร้อมหัวลูกศร SVG ตามสีแต่ละฝั่ง และแสดงคำอธิบายเต็มรูปแบบไม่ตัด ellipsis ทั้งในการ์ดรายละเอียดและรายการด้านล่าง',
+      },
+      {
+        category: 'Real API Connection Controls (Profile Test, Sync Models & Ping)',
+        text: 'เพิ่มปุ่ม "ทดสอบโปรไฟล์" สำหรับ ST Connection Profile, ปุ่มแสดง/ซ่อน Key + "Sync Models" (ดึงรายการจาก GET /models) + "ทดสอบการเชื่อมต่อ" พร้อม latency ms สำหรับ Custom API และปุ่ม "ทดสอบ Native ST"',
+      },
+      {
+        category: 'Interactive Live Prompt Inspector',
+        text: 'ดูข้อความ Prompt รวมทั้งหมดก่อนส่งได้จริง พร้อมปุ่ม "ปิดรอบนี้" (ส่งค่าว่างให้ ST ตัดบล็อกนั้นออกจริง), "เปิดคืน" สำหรับบล็อกที่พักไว้ และ "ลบ" รายบล็อกพร้อมสรุปยอด Token ที่เปิด/พักอยู่',
+      },
+    ],
+  },
+  {
+    version: '1.3.0',
+    date: '2026-12-26',
+    dateThai: '26 ธ.ค. 2026',
+    phase: 'Phase 5.3',
+    title: 'Phase 5.3 — Dual SillyCore Lanes (Scanner vs Studio) & Unified Auto-Scan Scheduler ทุก N ข้อความ',
+    summary:
+      'แยกเลน API ของ SillyCore เป็น 2 เลนอิสระเต็มรูปแบบ — Scanner Lane สำหรับงานสแกนเบื้องหลัง/Auto-Scan/JSON และ Studio Lane สำหรับงานสร้างสรรค์ที่ผู้เล่นกดเองในแผง (เลือก Connection Profile, Custom OpenAI-Compatible API หรือ Native ST ได้แยกกัน) พร้อมตัวตั้งเวลา Unified Auto-Scan Scheduler แบบ Opt-in ทีละคิวทุก N ข้อความและแถบควบคุมสั้นในหน้า Relations / World Atlas / Timeline',
+    highlights: [
+      {
+        category: 'Dual SillyCore Lanes (Scanner Lane & Studio Lane)',
+        text: 'รองรับการตั้งค่า Connection Profile, Custom API URL+Key+Model, Max Tokens และ Temperature แยกกันระหว่าง Scanner Lane (Relations, ผังใย NPC, World Atlas, Auto-Place, Timeline, Lorebook Extract) และ Studio Lane (Reply Studio, Director, NPC Forge, Prose Rewriter, Phone, Atlas Suggest) พร้อมตัวเลือก "ตาม Scanner" สำหรับผู้ใช้เลนเดียว',
+      },
+      {
+        category: 'Unified Auto-Scan Scheduler (Opt-in & Sequential)',
+        text: 'เพิ่มตัวตั้งเวลาสแกนอัตโนมัติในเครื่องมือกลาง (autoScanScheduler.js) รันทีละคิวผ่าน Scanner Lane หลังจบเทิร์นแบบ debounce โดยค่าเริ่มต้นปิดทุกงานเพื่อไม่เปลือง Token แยกตัวนับข้อความต่อแชท (chatState.autoScanCursor) และกันงานชนกันบนมือถือ',
+      },
+      {
+        category: 'Inline Auto-Scan Strips & Export Safety',
+        text: 'วางแถบสลับ Auto / ทุก N แชท / ตัวนับ / ปุ่ม "สแกนเลย" ไว้ใน Relations, Relationship Web, World Atlas และ Timeline พร้อมปรับ exportBundle / importBundle ให้ตัดและรักษา API Key ครบทั้ง 2 เลน',
+      },
+    ],
+  },
+  {
+    version: '1.2.1',
+    date: '2026-12-26',
+    dateThai: '26 ธ.ค. 2026',
+    phase: 'Phase 5.2.1',
+    title: 'Phase 5.2.1 — แก้สีเส้นใยสัมพันธ์ตรงประเภท 100%, ลากจัดตำแหน่งวงกลมได้ + ปุ่มรีเซ็ต, Interactive Legend 7 สี & AI สแกนบน Toolbar',
+    summary:
+      'เฟสย่อยเก็บงาน UX จากการใช้งานจริงบนหน้าจอ Relationship Web: เลิกผสมสีโหนดลงบนเส้นเพื่อให้ 1 ประเภท = 1 สีจริง, เพิ่มแถบ Legend ครบ 7 ประเภทแบบกดกรองเฉพาะสีได้, ป้องกันเส้นและป้ายชื่อทับกัน, เพิ่มการลากวงกลมตัวละครจัดเรียงเองพร้อมปุ่มรีเซ็ตผัง (บันทึกต่อแชท 0 API), ย้ายปุ่ม AI สแกนใยขึ้นบน Toolbar และแก้สถานะโมดูล Phone ใน Registry ให้เป็นพร้อมใช้งาน',
+    highlights: [
+      {
+        category: 'Semantic Single-Color Silk Threads (1 ประเภท = 1 สีจริง)',
+        text: 'เลิกไล่เฉดผสมสีตัวละคร A→B ที่ทำให้สีเส้นเพี้ยน เปลี่ยนเป็นไล่เฉดแสงสีเดียวกัน (base → luminous tint → base) เพื่อให้สีและเส้นทึบ/เส้นประตรงกับประเภทความสัมพันธ์ 100% ทุกเส้น',
+      },
+      {
+        category: 'Interactive 7-Type Legend & Anti-Collision Routing',
+        text: 'เพิ่มแถบ Legend ครบทั้ง 7 ประเภทจริง (รัก / พันธมิตร / เพื่อน / ครอบครัว / คู่แข่ง / ตึงเครียด / ลับ) แตะเพื่อเน้นเฉพาะประเภทได้ทันที พร้อมดัดเส้นโค้ง NPC↔NPC ข้ามฝั่งให้อ้อมวงนอกผู้เล่น ขยับป้ายชื่อกันทับชื่อตัวละคร และขยายกรอบไม่ให้ตัดคำ',
+      },
+      {
+        category: 'Draggable NPC Nodes & Toolbar AI Scan',
+        text: 'ลากวงกลมตัวละครจัดเรียงบนผัง SVG ได้ทั้งเมาส์และนิ้วมือถือ (Pointer Capture + Safe Clamp + บันทึกพิกัดลง chatState.relations.webPositions ต่อแชท) พร้อมปุ่ม "รีเซ็ตผัง" และย้ายปุ่ม "AI สแกนใย" ขึ้นมาบน Toolbar บนสุด',
+      },
+      {
+        category: 'Registry Cleanup',
+        text: 'อัปเดตคำบรรยายและสถานะ Phone Suite ใน modulesRegistry.js ให้ตรงของจริง (มือถือ 7 แอป Character-Spy OS, phaseReady: true)',
+      },
+    ],
+  },
+  {
+    version: '1.2.0',
+    date: '2026-12-26',
+    dateThai: '26 ธ.ค. 2026',
+    phase: 'Phase 5.2',
+    title: 'Phase 5.2 — Relations v4 Relationship Web (SVG 0 API) & World Atlas v4 Live NPC Tokens + AI Auto-Placement',
+    summary:
+      'ปิดจ๊อบเฟส 5 อย่างสวยงามด้วยกราฟภาพเชิงระบบ 2 ตัวแบบฟรี 0 API Call: ผังสายใยความสัมพันธ์ SVG (Relations v4) ที่มองเห็นทั้งเส้นระหว่างผู้เล่นและเส้นลับ NPC ↔ NPC และเหรียญ Avatar ตัวละครบนผังแผนที่ Blueprint (World Atlas v4) ที่ให้ AI จัดวางพิกัดเองได้ทั้งผ่าน Piggyback และ Separate Lane',
+    highlights: [
+      {
+        category: 'Relations v4 — Interactive SVG Relationship Web (0 API)',
+        text: 'แท็บย่อยใหม่ "ใยสัมพันธ์" แสดงผังเรเดียล SVG ฟรี 0 API: ผู้เล่นอยู่ศูนย์กลาง ล้อมรอบด้วยวง Cast และเส้นโค้ง NPC ↔ NPC หลากประเภท (พันธมิตร / คู่แข่ง / ความลับ / ครอบครัว / แอบชอบ / ศัตรู ฯลฯ) พร้อมตัวกรองหมวดหมู่, Node & Edge Inspector แก้ไข/ลบ/เพิ่มเส้นได้ทันที, กันเส้นซ้ำอัตโนมัติ, ฉีดสรุปสายใยสั้นกระชับเข้า Prompt และปุ่ม AI วิเคราะห์สายใยผ่าน Separate Lane',
+      },
+      {
+        category: 'World Atlas v4 — Live NPC Avatar Tokens on Blueprint Map',
+        text: 'แสดงเหรียญอวาตาร์ตัวละคร (Coin Tokens + ตัวนับ +N เมื่ออยู่รวมกันหลายคน) บนห้องในผังแผนที่สถาปัตยกรรม SVG แบบสดๆ แตะที่เหรียญเพื่อเปิด Inspector แล้วย้ายข้ามห้องได้ในคลิกเดียว พร้อมกฎเข้มงวด 1 NPC อยู่ได้ 1 ห้องเท่านั้น และแถบรายชื่อ Cast ที่ยังไม่ได้จัดวางพิกัด',
+      },
+      {
+        category: 'World Atlas v4 — AI & Zero-API Auto-Placement',
+        text: 'ไม่ต้องเสียเวลาย้ายตัวละครเอง: สลับโหมด Auto/Manual ได้ตลอดเวลา พร้อมอัปเดตพิกัดผ่าน Piggyback (world.npcPlacements), ปุ่ม "จัดวางด่วน (0 API)" ที่เดาห้องจากบริบทแชทในเครื่อง และปุ่ม "AI จัดวาง NPC" ผ่าน Separate Lane',
+      },
+      {
+        category: 'Cross-System Schema & Zero-Demo Extension Separation',
+        text: 'เพิ่ม world.autoPlaceMode, world.npcPlacements และ relations.links ใน Piggyback Schema & Default Storage โดยยังคงหลักการ Extension สะอาด 100% (ไม่มีข้อมูล Demo ใน sillycore-extension/) และซิงก์ Workbench 1:1 ครบทุกฟังก์ชัน',
+      },
+    ],
+  },
   {
     version: '1.1.0',
     date: '2026-12-26',
@@ -454,9 +608,9 @@ export const ROADMAP_PHASES = [
   },
   {
     id: 'phase-5',
-    version: 'v1.1.0 → v1.2.0',
-    title: 'Phase 5: Canon Intelligence, Director v3, Tactile SFX & Living Visual Graphs',
-    status: 'in_progress',
+    version: 'v1.1.0 → v1.4.0',
+    title: 'Phase 5: Canon Intelligence, Director v3, Tactile SFX, Living Graphs, Dual Lanes & Feedback Overhaul',
+    status: 'done',
     updatedAt: '2026-12-26',
     tasks: [
       { id: 'p5-lb-filter', label: 'Phase 5.1: Multi-Lorebook Selective Filter & Priority Tiers (★ หลัก คุ้มครองไม่ให้โดนตัด Token)', done: true },
@@ -464,8 +618,47 @@ export const ROADMAP_PHASES = [
       { id: 'p5-lb-extract', label: 'Phase 5.1: 1-Click Lorebook → Cast & World Atlas Extractor (0 API + AI Separate Lane)', done: true },
       { id: 'p5-director-v3', label: 'Phase 5.1: Director v3 — Story Pacing / Tension Meter 5 ระดับ + Targeted Hook Picker จาก Timeline', done: true },
       { id: 'p5-sfx', label: 'Phase 5.1: Optional Tactile SFX (Web Audio API · ปิดเป็นค่าเริ่มต้น + ปรับความดัง + ทดสอบเสียง)', done: true },
-      { id: 'p5-rel-web', label: 'Phase 5.2 (v1.2.0): Relations v4 — Visual Relationship Web (ผังสายใย SVG ฟรี 0 API + ความสัมพันธ์ NPC↔NPC)', done: false },
-      { id: 'p5-world-tokens', label: 'Phase 5.2 (v1.2.0): World Atlas v4 — Live NPC Tokens on Blueprint Map + AI Auto-Placement (Piggyback & Separate Lane)', done: false },
+      { id: 'p5-rel-web', label: 'Phase 5.2 (v1.2.0): Relations v4 — Visual Relationship Web (ผังสายใย SVG ฟรี 0 API + ความสัมพันธ์ NPC↔NPC)', done: true },
+      { id: 'p5-world-tokens', label: 'Phase 5.2 (v1.2.0): World Atlas v4 — Live NPC Tokens on Blueprint Map + AI Auto-Placement (Piggyback & Separate Lane)', done: true },
+      { id: 'p5-rel-web-ux', label: 'Phase 5.2.1 (v1.2.1): Relationship Web สีตรงประเภท 100%, Interactive 7-Type Legend, แก้เส้น/ป้ายชนกัน, ลากวงกลม+รีเซ็ตผัง & ปุ่ม AI บน Toolbar + แก้ Phone Registry', done: true },
+      { id: 'p5-lanes-autoscan', label: 'Phase 5.3 (v1.3.0): แยก Scanner Lane vs Studio Lane (เลือก Connection Profile / API Backend ได้อิสระ) + Unified Auto-Scan Scheduler ทุก N ข้อความ', done: true },
+      { id: 'p5-feedback-v14', label: 'Phase 5.4 (v1.4.0): แก้แล็ก Termux/Android, สีสายใยตรงสถานะจริง (romance 0 = 0%), ความรู้สึกสองฝั่ง A→B/B→A + AI Scan Scope, Sync Models/Ping API & Live Prompt Inspector', done: true },
+    ],
+  },
+  {
+    id: 'phase-5-5',
+    version: 'v1.5.0',
+    title: 'Phase 5.5 (เสร็จแล้ว — v1.5.0): ปิดช่องว่างครบ 6 จุดจากแผนที่เคยคุย/อนุมัติ',
+    status: 'done',
+    updatedAt: '2026-12-27',
+    tasks: [
+      { id: 'p55-prose-autoscan', label: 'Prose Auto-Scan (0 API): เชื่อมเข้า Unified Auto-Scan Scheduler + autoApply เข้า Cooling Pool + Inline Strip', done: true },
+      { id: 'p55-dropped', label: 'World Atlas v4 Complete: Room Dropped Items (SVG Badge + Room Inspector + Prompt) + บังคับ 1-NPC-1-ห้อง + Multi-Room Scan', done: true },
+      { id: 'p55-pin', label: 'Pin/Lock & Two-Sided Piggyback: ปักหมุดล็อคเส้นสัมพันธ์ + แม่กุญแจล็อคตำแหน่ง NPC + Piggyback feelingAB/feelingBA', done: true },
+      { id: 'p55-lane-override', label: 'Dual Lanes: Dropdown Override เลือกเลนรายโมดูล (ตามค่าเริ่มต้น / Scanner / Studio / Native ST) ครบทุกจุดเรียก AI', done: true },
+      { id: 'p55-wb-strip', label: 'Workbench 1:1 Parity & Registry Sync: ซิงก์ Inline Auto-Scan Strip ครบทุกหน้า + อัปเดต modulesRegistry.js', done: true },
+    ],
+  },
+  {
+    id: 'phase-5-5-1',
+    version: 'v1.5.1',
+    title: 'Phase 5.5.1 (เสร็จแล้ว — v1.5.1): แก้ทิศลูกศรใยสัมพันธ์ (NPC → {{user}}) + ดึงชื่อ Persona จริงจาก ST',
+    status: 'done',
+    updatedAt: '2026-12-27',
+    tasks: [
+      { id: 'p551-arrow', label: 'กลับทิศเส้นและหัวลูกศร NPC → {{user}} + ตัดปลายเส้นแตะขอบวงกลม (userSpaceOnUse) ทั้ง Extension & Workbench', done: true },
+      { id: 'p551-user-name', label: 'ดึงชื่อ Persona จริง ({{user}} / ctx.name1) มาแสดงแทนคำว่า "ผู้เล่น" อัตโนมัติใน SillyTavern', done: true },
+    ],
+  },
+  {
+    id: 'phase-6',
+    version: 'Proposal',
+    title: 'Phase 6 (รออนุมัติขอบเขต): Cross-Module Synergy & Backlog (ดูตัวเลือกครบใน ROADMAP.md)',
+    status: 'planned',
+    updatedAt: '2026-12-27',
+    tasks: [
+      { id: 'p6-jump', label: 'Cross-Module Jump Actions (Web → Atlas → Phone)', done: false },
+      { id: 'p6-spotlight-persist', label: 'Visual Spotlight Filter & จำมุมมอง/ตัวกรองผังใยสัมพันธ์ต่อแชท', done: false },
     ],
   },
 ];

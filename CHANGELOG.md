@@ -4,6 +4,100 @@
 
 ---
 
+## [1.5.1] — 2026-12-27 (Phase 5.5.1: Relationship Web Arrow Direction NPC → {{user}} & Live ST Persona Name)
+### แก้ทิศลูกศรผังใยสัมพันธ์และดึงชื่อ Persona จริงจาก SillyTavern
+- **Directed `NPC → {{user}}` Strands & Rim-Trimmed Arrowheads (`relations.js`, `Phase3PreviewPanes.tsx`):**
+  - กลับทิศทางเส้นเชื่อมความสัมพันธ์ระหว่างตัวละครกับผู้เล่นให้เริ่มจากตัวละคร NPC พุ่งเข้าหาวงกลมศูนย์กลางผู้เล่น (`fromName = NPC`, `toName = {{user}}`) ตรงตามความหมายว่าเป็นความรู้สึกของตัวละครที่มีต่อผู้เล่นทั้งบนแผนผัง SVG และในการ์ดรายละเอียดเส้น
+  - เพิ่ม `trimQuadEndToRim()` ตัดปลายเส้นโค้งให้หยุดตรงขอบวงกลมปลายทางพอดี และเปลี่ยนหัวลูกศรเป็น `markerUnits="userSpaceOnUse"` ทรงลูกศรแหลมคมชัด (ขนาดคงที่ทุกความหนาเส้นและไม่จมใต้วงกลม) ใช้ร่วมกันทั้งสาย `NPC → {{user}}` และสายความรู้สึกสองฝั่ง `NPC ↔ NPC`
+- **Live SillyTavern `{{user}}` Persona Resolution (`relations.js`, `phase3Panes.js`):**
+  - เพิ่ม `resolveActivePlayerLabel()` อ่านชื่อ Persona ปัจจุบันจาก `SillyTavern.getContext().name1` (รองรับ fallback `substituteParams('{{user}}')` และ fallback `'ผู้เล่น'` ในโหมด Preview) แสดงอัตโนมัติบนวงกลมศูนย์กลางและข้อความรายละเอียดในผังใยสัมพันธ์ พร้อมปรับขนาดฟอนต์อัตโนมัติเมื่อชื่อยาวและใส่ `<title>` แสดงชื่อเต็ม
+
+---
+
+## [1.5.0] — 2026-12-27 (Phase 5.5: Gap Closure — Prose 0-API Auto-Scan, World Atlas Room Dropped Items & Strict 1-NPC-1-Room, Pin/Lock Protection, Two-Sided Piggyback & Per-Module Lane Overrides)
+### ปิดช่องว่างครบ 6 จุดจากแผนงานจริงทั้งฝั่ง Native Extension และ Workbench 1:1
+- **Prose 0-API Auto-Scan in Unified Scheduler (`autoScanScheduler.js`, `prose.js`, `storage.js`, `laneAndScanUi.js`, `phase3Panes.js`, `panel.js`):**
+  - เพิ่มงาน **`prose`** (`lane: 'local'`) เข้า `AUTO_SCAN_TASKS` ให้รัน `scanLocalThaiProseHeat()` ในเครื่องฟรี 0 API ตามรอบทุก N ข้อความ พร้อมบันทึก `chatState.prose.hotPhrases`, สวิตช์ **`autoApplyEnabled`** ที่เรียก `applyProseAutoHeatToCoolingPool()` ส่งคำซ้ำ ≥ เกณฑ์เข้า Cooling Pool อัตโนมัติ, แสดงป้าย **`0 API`** และ Inline Auto-Scan Strip ในหน้า Prose Guard
+  - แก้บั๊ก status label ของงาน `world` ใน `autoScanScheduler.js` ให้แสดงชื่อห้องล่าสุด + จำนวน NPC ที่จัดวางได้ตรงจริง
+- **World Atlas v4 Complete — Room Dropped Items, Strict 1-NPC-1-Room & Multi-Room Scan (`worldState.js`, `piggyback.js`, `phase3Panes.js`, `Phase3PreviewPanes.tsx`):**
+  - เพิ่ม `locationId` บน inventory และฟังก์ชัน `getRoomDroppedItems`, `dropItemInRoom`, `pickUpRoomItem` พร้อมวาดป้ายไอคอนกล่อง + ตัวเลข (`droppedItemCount`) บน Blueprint SVG, แผง **สิ่งของที่วางทิ้งไว้ในห้องนี้** ใน Room Inspector (เก็บเข้ากระเป๋า / วางจากกระเป๋า / วางของใหม่) และฉีดลง `buildLocationAtlasTreeLines` + `buildWorldStateDirective`
+  - บังคับกฎ **1 NPC อยู่ได้ 1 ห้องเท่านั้น** ใน `upsertWorldLocation()` (ลบตัวละครออกจากห้องอื่นอัตโนมัติ) และอัปเกรด `scanWorldSeparateLane()` ให้รองรับ `npcPlacements` ข้ามห้อง (เมื่อ `autoPlaceMode !== 'manual'`) และ `droppedItems`
+- **Pin / Lock Protection & Two-Sided Piggyback (`relations.js`, `worldState.js`, `piggyback.js`, `modulesRegistry.js`, `phase3Panes.js`, `Phase3PreviewPanes.tsx`):**
+  - เพิ่มธง **`pinned`** บนเส้นความสัมพันธ์ `NPC ↔ NPC` + `toggleNpcLinkPin()` + `{ respectPin: true }` ป้องกัน `analyzeNpcLinksSeparateLane` และ `piggyback.js` เขียนทับ พร้อมปุ่มปักหมุดทั้งในการ์ดรายละเอียดเส้นและรายการด้านล่าง
+  - เพิ่ม **`world.lockedNpcPositions`** + `toggleNpcPlacementLock()` + ปุ่มแม่กุญแจล็อคตำแหน่ง NPC ใน Room Inspector ป้องกัน `upsertWorldLocation`, `applyNpcPlacements`, `inferLocalNpcPlacements`, `autoPlaceNpcsSeparateLane` และ `piggyback.js` ย้ายตัวละครที่ถูกล็อค
+  - อัปเกรด `piggyback.js` และ `modulesRegistry.js` ให้รองรับความรู้สึกสองฝั่ง `feelingAB` / `feelingBA` ใน `npcLinks` และ `world.droppedItems`
+- **Per-Module Lane Override (`apiEngine.js`, `storage.js`, `laneAndScanUi.js`, `src/App.tsx` + ทุกโมดูล AI):**
+  - เพิ่ม `LANE_OVERRIDE_MODULES`, `settings.api.laneOverrides` และ `resolveLaneConfig(apiConfig, lane, moduleId)` พร้อม Tag `moduleId` ครบทุกจุดเรียก `runSeparateLaneRequest` (`lorebook`, `director`, `npcForge`, `phone`, `prose`, `replyStudio`, `timeline`, `relations`, `relations_web`, `world`) และเมนูพับเก็บ **"เลือกเลนรายโมดูล (Per-Module Override)"** ในการ์ด Dual SillyCore Lanes
+- **Workbench 1:1 Parity & Registry Metadata Sync (`src/App.tsx`, `Phase3PreviewPanes.tsx`, `Phase4PreviewPanes.tsx`, `modulesRegistry.js`):**
+  - เพิ่ม Inline Auto-Scan Strip ครบทั้ง Relations, Relationship Web, World Atlas, Prose และ Timeline ใน React Preview Workbench และอัปเดต `phase` metadata ที่ค้างเก่าใน `modulesRegistry.js`
+
+---
+
+## [1.4.0] — 2026-12-26 (Phase 5.4: Termux Performance Fix, Semantic Bond Colors, Two-Sided Relationship Web + AI Scan Scope, API Sync Models/Ping & Live Prompt Inspector)
+### ปรับใหญ่ตามฟีดแบ็กการใช้งานจริง 7 ข้อ
+- **Performance / Android Termux OOM & Lag Fix (`layout.css`, `relations.js`, `panel.js`, `src/index.css`, `Phase3PreviewPanes.tsx`):**
+  - ลบ `backdrop-filter: blur(...)` ซ้อนกัน, hover `drop-shadow(...)`, SVG `<feGaussianBlur>` และแอนิเมชัน CSS วนลูปไม่รู้จบ (`.sc-rw-silk-flow`, `.sc-rw-twinkle`, `.sc-rw-orbit-spin`)
+  - เพิ่ม `contain: layout style paint` บน `.sc-modal` และ debounce ช่องค้นหา (`#sc-mem-search` 160ms, `#sc-wkb-search` 220ms, `#sc-tl-mem-search` 220ms)
+- **Semantic Bond Colors & Accurate Romance Meter (`relations.js`, `phase3Panes.js`, `layout.css`, `src/index.css`, `Phase3PreviewPanes.tsx`):**
+  - ปรับ `computeBondVisualMeta()` ให้คืนค่า `{ aura, color, crest, stateTag, auraLabel, heartPct, isSupporting, isTension, isRomanticActive }` ตามสถานะจริง (ตึงเครียด `#f87171`, เป็นกลาง `#94a3b8`, เพื่อน `#38bdf8`, สนิท `#fbbf24`, แอบชอบ `#fb7185`, คนรัก `#f472b6`)
+  - แก้ `romance: 0` ให้แสดง `0%` และใช้ไอคอนตามสถานะ (`alert`/`shield`/`star`/`compass`/`heart`) พร้อมป้าย `"จีบได้"` สีกลางเมื่อยังไม่มีความโรแมนติก
+- **Two-Sided NPC↔NPC Feelings, Full Unclipped Notes & Flexible AI Scan Scope (`relations.js`, `phase3Panes.js`, `Phase3PreviewPanes.tsx`):**
+  - เพิ่ม `normalizeDirectionalFeeling()` และเก็บ `feelingAB`/`feelingBA` แบบ Canonical Pair (สลับฝั่งอัตโนมัติเมื่อบันทึกกลับทิศ) พร้อมขยายเพดานข้อความ `note` เป็น `420` ตัวอักษร
+  - เพิ่มตัวสลับมุมมอง **`สถานะความสัมพันธ์ (A ↔ B)`** และ **`ความรู้สึกสองฝั่ง (A → B)`** วาดลูกศรโค้งคู่พร้อม SVG `<marker>` หัวลูกศรแยกสีตามความรู้สึกแต่ละฝั่ง (ส่วนเส้นกับผู้เล่นยังเป็นทิศทางเดียว `NPC → ผู้เล่น`)
+  - เพิ่ม **`buildScopedChatExcerpt()`** และแถบเลือกขอบเขต AI สแกน (`recent` / `first` / `range` / `all`) ในการ์ดใยสัมพันธ์โดยตรง ให้ `analyzeNpcLinksSeparateLane()` สแกนครั้งเดียวสรุปทั้ง `links` สองฝั่งและ `npcToPlayer` (`maxTokens: 2048`)
+  - ยกเลิกการตัดคำด้วย ellipsis และเพิ่ม `.sc-rw-detail-full` เพื่อแสดงคำอธิบายเต็ม + กล่องความรู้สึก `A → B` และ `B → A` ทั้งในการ์ดรายละเอียดใต้ SVG และรายการด้านล่าง
+- **Real API Connection Controls (`apiEngine.js`, `laneAndScanUi.js`, `src/App.tsx`):**
+  - เพิ่ม `normalizeBaseApiUrl()`, `fetchCustomApiModels({ apiUrl, apiKey })` และ `testLaneConnection({ apiConfig, lane })`
+  - เพิ่มปุ่ม **`ทดสอบโปรไฟล์`** (ST Connection Profile), สวิตช์แสดง/ซ่อน API Key + **`Sync Models`** (`GET /models` เติม `<select>` พร้อมช่องพิมพ์มือสำรอง) + **`ทดสอบการเชื่อมต่อ`** พร้อม latency ms (Custom API) และ **`ทดสอบ Native ST`**
+- **Interactive Live Prompt Inspector (`injector.js`, `panel.js`, `src/App.tsx`):**
+  - เพิ่มระบบ `_muted` Set, `_pushToST()`, `muteSlot()`, `deleteSlot()` และ `getCombinedPromptPreview()` พร้อมปรับ `getTotalTokens()`/`getSnapshot()` ไม่รวมบล็อกที่พักไว้
+  - อัปเกรดแท็บ Inspector ให้แสดงยอด Token เปิด/พัก, ปุ่มดูข้อความ Prompt รวมทั้งหมดก่อนส่ง, ปุ่ม **`ปิดรอบนี้`** (ส่งค่าว่างให้ ST ตัดออกจริง), **`ลบ`** และรายการบล็อกที่พักไว้พร้อม **`เปิดคืน`**
+
+---
+
+## [1.3.0] — 2026-12-26 (Phase 5.3: Dual SillyCore Lanes & Unified Auto-Scan Scheduler)
+### แยกเลน API สแกน/สร้างสรรค์เต็มรูปแบบ + ระบบตั้งเวลา Auto-Scan ทีละคิวทุก N ข้อความ
+- **Dual SillyCore Lanes (`apiEngine.js`, `storage.js`, `laneAndScanUi.js`, `panel.js`, `App.tsx`):**
+  - แยกการทำงานออกเป็น **`Scanner Lane`** (งานสแกนเบื้องหลัง / Auto-Scan / JSON Extraction) และ **`Studio Lane`** (งานสร้างสรรค์ที่ผู้เล่นกดเองใน SillyCore) โดยแต่ละเลนเลือก **ST Connection Profile**, **Custom OpenAI-Compatible API** (URL + Key + Model), **Native ST Fallback**, `maxTokens` และ `temperature` ได้อิสระ พร้อมตัวเลือก **`ตาม Scanner`** (`sameAsScanner`) และ Fallback กลับค่า `settings.api` เดิมแบบไร้รอยต่อ
+  - Tag ทุกจุดเรียก `runSeparateLaneRequest` ทั้ง 14 จุด: `scanner` (`lorebook.js`, `relations.js` ×3, `worldState.js` ×2, `timeline.js` ×2) และ `studio` (`replyStudio.js`, `director.js`, `npcForge.js`, `prose.js`, `worldState.js` suggest, `phone.js`)
+  - ปรับ `exportBundle` / `importBundle` ให้ล้างและคงค่า API Key ครบทั้ง `bgApiKey`, `lanes.scanner.apiKey`, และ `lanes.studio.apiKey`
+- **Unified Auto-Scan Scheduler (`autoScanScheduler.js`, `storage.js`, `index.js`, `laneAndScanUi.js`, `phase3Panes.js`, `phase4Panes.js`):**
+  - สร้างตัวจัดคิวสแกนอัตโนมัติแบบ Opt-in (ค่าเริ่มต้นปิดทุกงานเพื่อไม่เปลือง Token) ครอบคลุม 4 งาน: `relations`, `relations_web`, `world`, `timeline`
+  - ทำงานแบบ **Sequential + Lock ต่อแชท** บน `Scanner Lane` พร้อม debounce หลังจบข้อความผู้ช่วย, ตัวนับข้อความแยกตามแชท (`chatState.autoScanCursor`), ยกเลิก Timer ทันทีเมื่อเปลี่ยนแชท และจัดการกรณีลบ/ย้อนแชทได้อย่างปลอดภัย
+  - เพิ่ม **Unified Auto-Scan Scheduler Card** ใน Control Center และ **Inline Auto-Scan Strip** แบบแถวเดียวในหน้า Relations, Relationship Web, World Atlas และ Timeline
+
+---
+
+## [1.2.1] — 2026-12-26 (Phase 5.2.1: Relationship Web Semantic Colors, Anti-Collision Routing, Draggable Nodes, Interactive 7-Type Legend & Phone Registry Cleanup)
+### เก็บงาน UX ผังใยสัมพันธ์จากภาพหน้าจอจริง + เตรียมโครงสร้างต่อยอด Phase 5.3 Dual Lanes
+- **Semantic Single-Color Silk Threads (`relations.js`, `Phase3PreviewPanes.tsx`):**
+  - แก้ปัญหาสีเส้นเพี้ยนจากเดิมที่ผสมสีโหนดหัว-ท้าย (`fromColor → type → toColor`) เปลี่ยนเป็น **1 ประเภท = 1 สีจริง** ด้วย `lightenHex` ไล่เฉดแสงสีเดียวกัน (`base → luminous tint → base`) และปรับสีเส้น Player ↔ NPC ให้ตรงกับ `REL_LINK_TYPES` ทั้ง 7 ประเภท
+- **Interactive 7-Type Legend (`phase3Panes.js`, `Phase3PreviewPanes.tsx`, `layout.css`, `src/index.css`):**
+  - เปลี่ยนแถบ Legend 4 กลุ่มเดิมให้แสดงครบทั้ง **7 ประเภทจริง** (`รัก`, `พันธมิตร`, `เพื่อน`, `ครอบครัว`, `คู่แข่ง`, `ตึงเครียด`, `ลับ`) พร้อมลายเส้นทึบ/ประตรงสีจริง แตะเพื่อไฮไลต์/กรองเฉพาะประเภทได้ทันที
+- **Anti-Collision Arc Routing & Unclipped Labels (`relations.js`):**
+  - ดัดทางโค้ง `NPC ↔ NPC` ข้ามฝั่ง (เช่น ซ้าย↔ขวาที่ตัดผ่านกลาง `ผู้เล่น`) ให้อ้อมวงนอกด้านที่โล่งกว่า, ขยับป้ายค่าความสัมพันธ์ `ผู้เล่น↔NPC` มาอยู่ใกล้ศูนย์กลางมากขึ้น (`t = 0.42`) กันชนชื่อใต้เหรียญ และขยายความกว้าง/ความยาวป้าย (`18` ตัวอักษร) ไม่ให้ตัดคำ
+- **Draggable Nodes, Persist & Toolbar AI Scan (`relations.js`, `storage.js`, `phase3Panes.js`, `panel.js`, `Phase3PreviewPanes.tsx`):**
+  - เพิ่ม `clampRelWebPos`, `chatState.relations.webPositions`, และ **`attachPhase3WebDrag`** ใช้ SVG Pointer Events (`setPointerCapture` + `getScreenCTM().inverse()` รองรับเมาส์และนิ้วมือถือ, แยกแตะ `< 6px` vs ลาก) พร้อมปุ่ม **`รีเซ็ตผัง`** และย้ายปุ่ม **`AI สแกนใย`** ขึ้น Toolbar บนสุด
+- **Registry Cleanup (`modulesRegistry.js`):**
+  - อัปเดต `phone` ให้ระบุ `มือถือ 7 แอป (Character-Spy OS...)`, `phase: 'Phase 4.2 (v1.0.0)'`, `phaseReady: true` และวาง Roadmap **Phase 5.3 (`v1.3.0`)** แยก **`Scanner Lane`** กับ **`Studio Lane`** + Auto-Scan Scheduler ทุก N ข้อความ
+
+---
+
+## [1.2.0] — 2026-12-26 (Phase 5.2: Relations v4 Interactive SVG Relationship Web & World Atlas v4 Live NPC Tokens + AI Auto-Placement)
+### ปิดจ๊อบเฟส 5 ด้วยระบบกราฟภาพเชิงระบบ 2 ตัว (0 API) + ให้ AI จัดวางพิกัด NPC เองได้
+- **Relations v4 — Interactive SVG Relationship Web (`relations.js`, `phase3Panes.js`, `Phase3PreviewPanes.tsx`, `layout.css`, `src/index.css`):**
+  - เพิ่มแท็บย่อยใหม่ **`ใยสัมพันธ์` (`web`)** วาดผังเรเดียล SVG ฟรี 0 API Call: Player Hub อยู่กลาง ล้อมรอบด้วยวง Cast และเส้นโค้ง `NPC ↔ NPC` แยกสี/ป้ายตามประเภท (`ally`, `rival`, `secret`, `family`, `crush`, `enemy`, `neutral` ฯลฯ)
+  - รองรับตัวกรองหมวดหมู่, **Node & Edge Inspector**, ฟอร์มเพิ่ม/แก้ไข/ลบเส้น **`NPC ↔ NPC`** พร้อมกันเส้นซ้ำแบบ Canonical Pair (`localeCompare('th')`), ฉีดสรุปสายใยสั้นกระชับเข้า Prompt และปุ่ม **AI วิเคราะห์สายใย (Separate Lane)** (`analyzeNpcLinksSeparateLane`)
+  - **Luminous Constellation & Braided Silk Upgrade:** เส้นใยแบบไล่เฉดสีจริงระหว่างสองตัวละคร (`linearGradient userSpaceOnUse`), เรืองแสง 3 ชั้น (`feGaussianBlur` Bloom), **ด้ายถักคู่** สำหรับสายรัก, เส้นประกายไหลเอื่อย (เคารพ `prefers-reduced-motion`), ตราจิวเวลกึ่งกลางเส้น (หัวใจ/เพชร/ประกาย/ไข่มุก), พื้นหลัง Astrolabe พร้อมละอองดาว, เหรียญตัวละครมี **วงแหวน Progress %**, ระบบ **Spotlight Focus** หรี่เส้นที่ไม่เกี่ยวข้องเมื่อแตะเลือก และแถบ Legend สัญลักษณ์เส้นใย
+- **World Atlas v4 — Live NPC Avatar Tokens on Blueprint Map & Auto-Placement (`worldState.js`, `phase3Panes.js`, `Phase3PreviewPanes.tsx`, `layout.css`, `src/App.tsx`):**
+  - ขยายโหนดบนผังสถาปัตยกรรม SVG (`NODE_W=160, NODE_H=74, COL_GAP=44`) เพื่อแสดง **เหรียญอวาตาร์ตัวละคร (Coin Tokens)** พร้อมป้าย `+N` เมื่อมีตัวละครอยู่ร่วมห้องเกินพื้นที่ แตะเพื่อเลือกแล้วเปิด Inspector ย้ายห้องได้ทันที
+  - บังคับกฎ **1 NPC อยู่ได้ 1 ห้องเท่านั้น** ใน `moveNpcToLocation` และ `piggyback.js` พร้อมแถบ **Cast ที่ยังไม่ได้จัดวาง** และ **Room Inspector Token Mover**
+  - รองรับโหมด **`autoPlaceMode`** (`auto` / `manual`) ควบคู่ตัวจัดวาง 3 ช่องทาง: **Piggyback `world.npcPlacements`**, **ปุ่ม `จัดวางด่วน (0 API)`** (`inferLocalNpcPlacements` จากบริบทข้อความล่าสุด), และ **ปุ่ม `AI จัดวาง NPC`** (`autoPlaceNpcsSeparateLane`)
+- **Core Schema & Registry Sync (`modulesRegistry.js`, `storage.js`, `piggyback.js`, `manifest.json`, `changelog.js`):**
+  - ขยาย Schema เริ่มต้น (`world.autoPlaceMode`, `relations.links`) และ Piggyback Schema Hint (`world.npcPlacements`, `npcLinks`) พร้อมยืนยัน Zero Demo Data ใน `sillycore-extension/src/`
+
+---
+
 ## [1.1.0] — 2026-12-26 (Phase 5.1: Lorebook & Canon Intelligence Suite, Director v3 Tension Meter & Hook Picker, Optional Tactile SFX)
 ### เปิดเฟส 5.1 ยกระดับการควบคุม Lorebook ระดับโปร + การกำกับจังหวะเรื่อง + เสียงสัมผัส UI
 - **Lorebook & Canon Intelligence Suite (`lorebook.js`, `worldState.js`, `relations.js`, `timeline.js`, `panel.js`, `App.tsx`):**

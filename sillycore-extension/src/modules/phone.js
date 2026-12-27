@@ -1331,6 +1331,8 @@ async function runPhoneJsonAI({ phone, systemPrompt, userPrompt, minTokens = 140
     systemPrompt: `${FICTION_DISCLAIMER}\n\n${PHONE_CANON_GUARD}\n\n${systemPrompt}`,
     userPrompt,
     apiConfig: settings.api,
+    lane: 'studio',
+    moduleId: 'phone',
     maxTokens: effectiveMax,
     temperature,
   });

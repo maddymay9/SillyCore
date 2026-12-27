@@ -239,6 +239,81 @@ export async function applyPiggybackPayload({ chatId, messageId, swipeId = 0, pa
         if (item?.who && item?.status) next.world.liveScene.statuses[item.who] = item.status;
       }
     }
+    // Live NPC Token Auto-Placement (respects manual override AND lockedNpcPositions)
+    const normFn = (val = '') =>
+      String(val || '')
+        .trim()
+        .replace(/^["'“”‘’「」『』()\[\]\s]+|["'“”‘’「」『』()\[\]\s]+$/g, '')
+        .replace(/^(ณ|ที่|บริเวณ|ภายใน|ตรง)\s+/i, '')
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+
+    if (Array.isArray(w.npcPlacements) && next.world.autoPlaceMode !== 'manual') {
+      if (!Array.isArray(next.world.locations)) next.world.locations = [];
+      const lockedSet = new Set(Array.isArray(next.world.lockedNpcPositions) ? next.world.lockedNpcPositions : []);
+      for (const pl of w.npcPlacements) {
+        const who = String(pl?.who || pl?.name || '').trim();
+        const at = String(pl?.at || pl?.location || '').trim();
+        if (!who || !at || lockedSet.has(who)) continue;
+        const atNorm = normFn(at);
+        if (!atNorm) continue;
+        let targetLoc = next.world.locations.find((loc) => normFn(loc?.name) === atNorm);
+        if (!targetLoc) {
+          targetLoc = {
+            id: `loc_pb_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            name: at,
+            parentId: '',
+            description: '',
+            present: [],
+            pinned: false,
+            iconType: 'room',
+            updatedAt: Date.now(),
+          };
+          next.world.locations.push(targetLoc);
+        }
+        for (const loc of next.world.locations) {
+          if (!Array.isArray(loc.present)) loc.present = [];
+          loc.present = loc.present.filter((p) => String(p || '').trim() !== who);
+        }
+        if (!targetLoc.present.includes(who)) targetLoc.present.push(who);
+        targetLoc.updatedAt = Date.now();
+      }
+      next.world.npcPlacementsUpdatedAt = Date.now();
+    }
+
+    // Room Dropped Items (Phase 5.5)
+    if (Array.isArray(w.droppedItems) && w.droppedItems.length) {
+      if (!Array.isArray(next.world.locations)) next.world.locations = [];
+      if (!Array.isArray(next.world.inventory)) next.world.inventory = [];
+      for (const d of w.droppedItems) {
+        const itemName = String(d?.item || d?.name || '').trim();
+        const atName = String(d?.at || d?.location || '').trim();
+        if (!itemName) continue;
+        const atNorm = normFn(atName);
+        const targetLoc =
+          (atNorm && next.world.locations.find((loc) => normFn(loc?.name) === atNorm)) ||
+          next.world.locations.find((loc) => loc.id === next.world.currentLocationId);
+        if (!targetLoc) continue;
+        const itemNorm = normFn(itemName);
+        const existing = next.world.inventory.find(
+          (it) => it && it.locationId === targetLoc.id && normFn(it.name) === itemNorm
+        );
+        if (!existing) {
+          next.world.inventory.unshift({
+            id: `inv_pb_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            name: itemName,
+            description: String(d?.description || '').trim(),
+            owner: 'วางในห้อง',
+            kind: 'item',
+            qty: Math.max(1, Number(d?.qty) || 1),
+            equipped: false,
+            severity: 'mild',
+            locationId: targetLoc.id,
+            updatedAt: Date.now(),
+          });
+        }
+      }
+    }
     applied.push('world');
   }
 
@@ -351,6 +426,63 @@ export async function applyPiggybackPayload({ chatId, messageId, swipeId = 0, pa
       });
     }
     applied.push('relations');
+  }
+
+  // 3b. NPC ↔ NPC Relationship Web Links (deduplicated canonical pairs + two-sided feelingAB/feelingBA + pin lock protection)
+  if (Array.isArray(payload.npcLinks) && payload.npcLinks.length) {
+    if (!Array.isArray(next.relations.links)) next.relations.links = [];
+    const validTypes = new Set(['ally', 'friend', 'family', 'rival', 'romance', 'tension', 'secret']);
+    const normFeeling = (f, fallbackType) => {
+      if (!f || typeof f !== 'object') return null;
+      const fType = validTypes.has(f.type) ? f.type : fallbackType;
+      const fLabel = String(f.label || '').trim().slice(0, 32);
+      const fNote = String(f.note || '').trim().slice(0, 220);
+      const fStrength = Math.max(-100, Math.min(100, Math.round(Number(f.strength) || 0)));
+      if (!fLabel && !fNote && !f.type) return null;
+      return { type: fType, label: fLabel, note: fNote, strength: fStrength };
+    };
+    for (const raw of payload.npcLinks) {
+      const from = String(raw?.from || '').trim();
+      const to = String(raw?.to || '').trim();
+      if (!from || !to || from === to) continue;
+      const [a, b] = [from, to].sort((x, y) => x.localeCompare(y, 'th'));
+      const flipped = from !== a;
+      const type = validTypes.has(raw.type) ? raw.type : 'friend';
+      const label = String(raw.label || '').trim().slice(0, 36);
+      const strength = Math.max(-100, Math.min(100, Math.round(Number(raw.strength) || 35)));
+      const note = String(raw.note || '').trim().slice(0, 420);
+      const fAB = normFeeling(flipped ? raw.feelingBA : raw.feelingAB, type);
+      const fBA = normFeeling(flipped ? raw.feelingAB : raw.feelingBA, type);
+      const existing = next.relations.links.find((l) => {
+        const [ea, eb] = [String(l.from || ''), String(l.to || '')].sort((x, y) => x.localeCompare(y, 'th'));
+        return ea === a && eb === b;
+      });
+      if (existing) {
+        if (existing.pinned) continue; // Respect user Pin/Lock!
+        existing.type = type;
+        if (label) existing.label = label;
+        existing.strength = strength;
+        if (note) existing.note = note;
+        if (fAB) existing.feelingAB = fAB;
+        if (fBA) existing.feelingBA = fBA;
+        existing.updatedAt = Date.now();
+      } else {
+        next.relations.links.push({
+          id: `nlnk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          from: a,
+          to: b,
+          type,
+          label,
+          strength,
+          note,
+          feelingAB: fAB,
+          feelingBA: fBA,
+          pinned: false,
+          updatedAt: Date.now(),
+        });
+      }
+    }
+    if (!applied.includes('relations')) applied.push('relations');
   }
 
   // Save state & Swipe-Aware Snapshot

@@ -154,6 +154,8 @@ export async function generateNpcCandidates({
     systemPrompt,
     userPrompt,
     apiConfig,
+    lane: 'studio',
+    moduleId: 'npcForge',
     maxTokens,
     temperature: 0.85,
   });

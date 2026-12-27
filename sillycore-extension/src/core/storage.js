@@ -46,16 +46,50 @@ export function createDefaultGlobalSettings() {
       enabled: false, // Off by default — Optional Tactile SFX
       volume: 0.35,
     },
-    // Dual-Lane & Piggyback config
+    // Dual SillyCore Lanes config (Phase 5.3 — Scanner Lane & Studio Lane)
     api: {
-      laneMode: 'profile', // 'profile' | 'custom' | 'native'
+      laneMode: 'profile', // legacy fallback: 'profile' | 'custom' | 'native'
       bgProfileId: '',
       bgApiUrl: '',
       bgApiKey: '',
       bgModel: '',
-      maxTokens: 4096, // User-configurable ceiling up to 32768
+      maxTokens: 4096, // User-configurable global ceiling up to 32768
       contextTokenBudget: 6000, // Shared Canon/Context budget (1500-32000)
       temperature: 0.4,
+      lanes: {
+        scanner: {
+          laneMode: 'profile', // 'profile' | 'custom' | 'native'
+          profileId: '',
+          apiUrl: '',
+          apiKey: '',
+          model: '',
+          maxTokens: 2048,
+          temperature: 0.25,
+        },
+        studio: {
+          sameAsScanner: true,
+          laneMode: 'profile', // 'profile' | 'custom' | 'native'
+          profileId: '',
+          apiUrl: '',
+          apiKey: '',
+          model: '',
+          maxTokens: 4096,
+          temperature: 0.65,
+        },
+      },
+      laneOverrides: {}, // Per-module lane override: '' (default) | 'scanner' | 'studio' | 'native'
+    },
+    // Unified Auto-Scan Scheduler (Phase 5.3 → 5.5 — runs sequentially; Prose runs locally at 0 API cost)
+    autoScan: {
+      enabled: true,
+      debounceMs: 1200,
+      tasks: {
+        relations: { enabled: false, everyN: 3, lastRunAt: 0, lastStatus: '', lastMessage: '' },
+        relations_web: { enabled: false, everyN: 5, lastRunAt: 0, lastStatus: '', lastMessage: '' },
+        world: { enabled: false, everyN: 3, lastRunAt: 0, lastStatus: '', lastMessage: '' },
+        timeline: { enabled: false, everyN: 4, lastRunAt: 0, lastStatus: '', lastMessage: '' },
+        prose: { enabled: false, everyN: 3, lastRunAt: 0, lastStatus: '', lastMessage: '' },
+      },
     },
     lorebook: {
       enabled: true,
@@ -179,10 +213,14 @@ export function createDefaultChatState(chatId = 'default') {
         outfits: {},
         statuses: {},
       },
+      autoPlaceMode: 'auto',
+      lockedNpcPositions: [],
       knowledgeBase: [],
     },
     relations: {
       npcs: {},
+      links: [],
+      webPositions: {},
       history: [],
     },
     phone: {
@@ -219,6 +257,13 @@ export function createDefaultChatState(chatId = 'default') {
     prose: {
       bannedPermanent: [],
       hotPhrases: [],
+    },
+    autoScanCursor: {
+      relations: 0,
+      relations_web: 0,
+      world: 0,
+      timeline: 0,
+      prose: 0,
     },
   };
 }
@@ -343,7 +388,35 @@ class SillyCoreStorageAdapter {
       ...defaults,
       ...(saved || {}),
       sfx: { ...defaults.sfx, ...(saved?.sfx || {}) },
-      api: { ...defaults.api, ...(saved?.api || {}) },
+      api: {
+        ...defaults.api,
+        ...(saved?.api || {}),
+        lanes: {
+          scanner: {
+            ...defaults.api.lanes.scanner,
+            ...(saved?.api?.lanes?.scanner || {}),
+          },
+          studio: {
+            ...defaults.api.lanes.studio,
+            ...(saved?.api?.lanes?.studio || {}),
+          },
+        },
+        laneOverrides: {
+          ...defaults.api.laneOverrides,
+          ...(saved?.api?.laneOverrides || {}),
+        },
+      },
+      autoScan: {
+        ...defaults.autoScan,
+        ...(saved?.autoScan || {}),
+        tasks: {
+          relations: { ...defaults.autoScan.tasks.relations, ...(saved?.autoScan?.tasks?.relations || {}) },
+          relations_web: { ...defaults.autoScan.tasks.relations_web, ...(saved?.autoScan?.tasks?.relations_web || {}) },
+          world: { ...defaults.autoScan.tasks.world, ...(saved?.autoScan?.tasks?.world || {}) },
+          timeline: { ...defaults.autoScan.tasks.timeline, ...(saved?.autoScan?.tasks?.timeline || {}) },
+          prose: { ...defaults.autoScan.tasks.prose, ...(saved?.autoScan?.tasks?.prose || {}) },
+        },
+      },
       lorebook: {
         ...defaults.lorebook,
         ...(saved?.lorebook || {}),
@@ -540,6 +613,8 @@ class SillyCoreStorageAdapter {
     const settings = structuredClone(this.getGlobalSettings());
     if (!includeApiKey && settings.api) {
       settings.api.bgApiKey = '';
+      if (settings.api.lanes?.scanner) settings.api.lanes.scanner.apiKey = '';
+      if (settings.api.lanes?.studio) settings.api.lanes.studio.apiKey = '';
     }
     const chatState = await this.loadChatState(chatId);
     const hiddenArchive = await this.getHiddenArchive(chatId);
@@ -565,8 +640,28 @@ class SillyCoreStorageAdapter {
         api: {
           ...current.api,
           ...(bundle.settings.api || {}),
-          // Preserve local key if imported file stripped it
+          // Preserve local keys if imported file stripped them
           bgApiKey: bundle.settings.api?.bgApiKey || current.api.bgApiKey,
+          lanes: {
+            scanner: {
+              ...(current.api?.lanes?.scanner || {}),
+              ...(bundle.settings.api?.lanes?.scanner || {}),
+              apiKey: bundle.settings.api?.lanes?.scanner?.apiKey || current.api?.lanes?.scanner?.apiKey || '',
+            },
+            studio: {
+              ...(current.api?.lanes?.studio || {}),
+              ...(bundle.settings.api?.lanes?.studio || {}),
+              apiKey: bundle.settings.api?.lanes?.studio?.apiKey || current.api?.lanes?.studio?.apiKey || '',
+            },
+          },
+        },
+        autoScan: {
+          ...(current.autoScan || {}),
+          ...(bundle.settings.autoScan || {}),
+          tasks: {
+            ...(current.autoScan?.tasks || {}),
+            ...(bundle.settings.autoScan?.tasks || {}),
+          },
         },
       };
       this.saveGlobalSettings(merged);

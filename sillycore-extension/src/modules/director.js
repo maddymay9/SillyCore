@@ -387,6 +387,8 @@ export async function generateDirectorSceneOptions({
     systemPrompt,
     userPrompt,
     apiConfig,
+    lane: 'studio',
+    moduleId: 'director',
     maxTokens: effectiveMaxTokens,
     temperature: 0.85,
   });

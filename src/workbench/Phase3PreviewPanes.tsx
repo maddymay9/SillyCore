@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Heart,
   Map as MapIcon,
@@ -32,6 +32,8 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import { EXECUTION_MODES } from '../../sillycore-extension/src/core/modulesRegistry.js';
 import {
@@ -52,6 +54,15 @@ import {
   ensureRelationProfileShape,
   createRelationProfile,
   applyRelationDeltaWithGuard,
+  REL_LINK_TYPES,
+  REL_WEB_FILTERS,
+  getLinkTypeMeta,
+  createNpcLink,
+  upsertNpcLink,
+  removeNpcLink,
+  toggleNpcLinkPin,
+  clampRelWebPos,
+  computeRelationshipWebLayout,
   buildRelationsBehavioralDirective,
 } from '../../sillycore-extension/src/modules/relations.js';
 import {
@@ -68,6 +79,13 @@ import {
   filterVisibleLocationTree,
   computeVisualBlueprintLayout,
   getLocationGlyphSvgPaths,
+  buildNpcTokenMeta,
+  moveNpcToLocation,
+  toggleNpcPlacementLock,
+  getRoomDroppedItems,
+  dropItemInRoom,
+  pickUpRoomItem,
+  applyNpcPlacements,
   wouldCreateLocationCycle,
   getLocationBreadcrumb,
   travelToWorldLocation,
@@ -114,6 +132,59 @@ function MiniToggle({ checked, onChange, label }: { checked: boolean; onChange: 
         }}
       />
     </button>
+  );
+}
+
+function InlineAutoScanStrip({
+  task,
+  isLocal = false,
+  onUpdate,
+  onRunNow,
+}: {
+  task?: { enabled?: boolean; everyN?: number };
+  isLocal?: boolean;
+  onUpdate?: (patch: { enabled?: boolean; everyN?: number }) => void;
+  onRunNow: () => void;
+}) {
+  const enabled = Boolean(task?.enabled);
+  const everyN = Number(task?.everyN) || 3;
+  return (
+    <div
+      className="flex items-center gap-1.5 flex-wrap px-2.5 py-1.5 rounded-xl border sc-hairline text-[11px]"
+      style={{ background: 'var(--sc-surface-alt)' }}
+    >
+      <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer whitespace-nowrap">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => onUpdate?.({ enabled: e.target.checked })}
+        />
+        <span>Auto</span>
+      </label>
+      <select
+        value={everyN}
+        onChange={(e) => onUpdate?.({ everyN: Number(e.target.value) || 3 })}
+        className="rounded-lg border sc-hairline px-1.5 py-0.5 text-[10.5px]"
+        style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+      >
+        {[1, 2, 3, 4, 5, 8, 10].map((n) => (
+          <option key={n} value={n}>
+            ทุก {n} แชท
+          </option>
+        ))}
+      </select>
+      <span className="font-mono-tabular text-[10px] sc-text-muted flex-1 min-w-[80px] truncate">
+        {enabled ? `อีก ${everyN} แชท` : 'ปิด Auto'} · {isLocal ? '0 API' : 'Scanner'}
+      </span>
+      <button
+        type="button"
+        onClick={onRunNow}
+        className="px-2 py-0.5 rounded-lg border sc-hairline text-[10.5px] font-semibold cursor-pointer"
+        style={{ background: 'var(--sc-surface)' }}
+      >
+        สแกนเลย
+      </button>
+    </div>
   );
 }
 
@@ -330,6 +401,8 @@ export function RelationsPreviewPane({
   mode,
   config,
   npcs,
+  autoScanTasks,
+  onUpdateAutoScanTask,
   onToggle,
   onChangeMode,
   onUpdateConfig,
@@ -340,6 +413,8 @@ export function RelationsPreviewPane({
   mode: string;
   config: any;
   npcs: Record<string, any>;
+  autoScanTasks?: Record<string, any>;
+  onUpdateAutoScanTask?: (taskId: string, patch: Record<string, any>) => void;
   onToggle: (v: boolean) => void;
   onChangeMode: (m: string) => void;
   onUpdateConfig: (patch: Record<string, any>) => void;
@@ -347,8 +422,55 @@ export function RelationsPreviewPane({
   showToast: (msg: string) => void;
 }) {
   const names = Object.keys(npcs);
-  const [subTab, setSubTab] = useState<'mind' | 'milestones' | 'axes'>('mind');
+  const [subTab, setSubTab] = useState<'mind' | 'web' | 'milestones' | 'axes'>('mind');
   const [selectedNpc, setSelectedNpc] = useState<string>(names[0] || '');
+  const [npcLinks, setNpcLinks] = useState<Array<any>>(() => [
+    createNpcLink({
+      from: 'คิริน',
+      to: 'รินดา',
+      type: 'secret',
+      label: 'สัญญาหุ้นส่วนลับ',
+      strength: 62,
+      note: 'รินดาแอบเก็บเอกสารสิทธิ์ชั้นสองไว้ให้คิรินตรวจสอบก่อนวันเซ็นจริง เพื่อป้องกันเงื่อนไขซ่อนเร้นที่อาจทำให้เสียสิทธิ์ควบคุมพื้นที่หลัก',
+      feelingAB: {
+        type: 'ally',
+        label: 'ไว้ใจในฝีมือ',
+        note: 'คิรินมองว่ารินดาเป็นพี่สาวและพันธมิตรที่รอบคอบ เชื่อว่าเธอจะช่วยเก็บเอกสารสำคัญไว้อย่างปลอดภัย',
+        strength: 75,
+      },
+      feelingBA: {
+        type: 'tension',
+        label: 'เป็นห่วงปนระแวง',
+        note: 'รินดารู้สึกอึดอัดเล็กน้อยที่คิรินปิดบังเรื่องผู้เล่นและอาจตัดสินใจเสี่ยงเกินไป',
+        strength: -18,
+      },
+    }),
+  ]);
+  const [webFilter, setWebFilter] = useState<string>('all');
+  const [webTypeFilter, setWebTypeFilter] = useState<string>('');
+  const [webViewMode, setWebViewMode] = useState<'status' | 'feelings'>('status');
+  const [webScanScope, setWebScanScope] = useState<'recent' | 'first' | 'range' | 'all'>('recent');
+  const [webScanCount, setWebScanCount] = useState<number>(20);
+  const [webScanStart, setWebScanStart] = useState<number>(1);
+  const [webScanEnd, setWebScanEnd] = useState<number>(30);
+  const [webPositions, setWebPositions] = useState<Record<string, { x: number; y: number }>>({});
+  const webSvgRef = useRef<SVGSVGElement | null>(null);
+  const webDragRef = useRef<{
+    pointerId: number;
+    id: string;
+    name: string;
+    startClientX: number;
+    startClientY: number;
+    moved: boolean;
+  } | null>(null);
+  const [selectedWebNodeId, setSelectedWebNodeId] = useState<string>('');
+  const [selectedWebEdgeId, setSelectedWebEdgeId] = useState<string>('');
+  const [linkFrom, setLinkFrom] = useState<string>(names[0] || '');
+  const [linkTo, setLinkTo] = useState<string>(names[1] || names[0] || '');
+  const [linkType, setLinkType] = useState<string>('ally');
+  const [linkStrength, setLinkStrength] = useState<number>(55);
+  const [linkLabel, setLinkLabel] = useState<string>('');
+  const [linkNote, setLinkNote] = useState<string>('');
   const [castMode, setCastMode] = useState<'single' | 'rpg' | 'custom'>('rpg');
   const [customCastRule, setCustomCastRule] = useState('');
   const [showCastSetup, setShowCastSetup] = useState(false);
@@ -373,7 +495,17 @@ export function RelationsPreviewPane({
   const stage = active ? computeStageProgression(active) : null;
   const visual = active ? computeBondVisualMeta(active) : null;
   const activeStates = active ? evaluateActiveStates(active.axes) : [];
-  const directive = useMemo(() => buildRelationsBehavioralDirective(npcs, activeKey), [npcs, activeKey]);
+  const directive = useMemo(() => buildRelationsBehavioralDirective(npcs, activeKey, npcLinks), [npcs, activeKey, npcLinks]);
+  const webLayout = useMemo(
+    () =>
+      computeRelationshipWebLayout(npcs, npcLinks, {
+        filter: webFilter,
+        typeFilter: webTypeFilter,
+        viewMode: webViewMode,
+        customPositions: webPositions,
+      }),
+    [npcs, npcLinks, webFilter, webTypeFilter, webViewMode, webPositions]
+  );
   const currentCastModeMeta = STORY_CAST_MODES.find((m) => m.id === castMode) || STORY_CAST_MODES[0];
 
   const handleSimulateCastScan = () => {
@@ -735,18 +867,19 @@ export function RelationsPreviewPane({
         </div>
       )}
 
-      {/* 3 Clean Segmented Tabs */}
+      {/* 4 Clean Segmented Tabs */}
       <div className="flex gap-1 p-1 rounded-xl border sc-hairline" style={{ background: 'var(--sc-input-bg)' }}>
         {[
-          { id: 'mind', label: 'สายใย & อารมณ์' },
-          { id: 'milestones', label: `หมุด & บันทึก (${(active?.milestones?.length || 0) + (active?.diary?.length || 0)})` },
-          { id: 'axes', label: 'ปรับแกน & ตั้งค่า' },
+          { id: 'mind', label: 'สายใย' },
+          { id: 'web', label: 'ใยสัมพันธ์' },
+          { id: 'milestones', label: `หมุด (${(active?.milestones?.length || 0) + (active?.diary?.length || 0)})` },
+          { id: 'axes', label: 'แกน' },
         ].map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setSubTab(t.id as any)}
-            className={`flex-1 py-2 px-2 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
+            className={`flex-1 py-2 px-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
               subTab === t.id ? 'sc-accent-bg' : 'sc-text-muted'
             }`}
           >
@@ -763,21 +896,40 @@ export function RelationsPreviewPane({
         const whisperQuote = active.activeMoods[0]?.thought || active.lastThought || stage.current.desc;
         const fillY = 24 - (visual.heartPct / 100) * 20;
 
+        const bondAuraClass =
+          visual.aura === 'tension'
+            ? 'sc-vn-hero-tension'
+            : visual.aura === 'lover'
+              ? 'sc-vn-hero-lover'
+              : visual.aura === 'crush'
+                ? 'sc-vn-hero-crush'
+                : visual.aura === 'friend'
+                  ? 'sc-vn-hero-friend'
+                  : visual.aura === 'blush-gold'
+                    ? 'sc-vn-hero-gold'
+                    : 'sc-vn-hero-surface';
+
         return (
           <div className="space-y-3.5">
-            {/* ROMANTIC VISUAL NOVEL / OTOME BOND HERO CARD */}
-            <div className={`rounded-[22px] p-4 space-y-3.5 ${visual.isSupporting ? 'sc-vn-hero-gold' : 'sc-vn-hero-surface'}`}>
+            <InlineAutoScanStrip
+              task={autoScanTasks?.relations}
+              onUpdate={(patch) => onUpdateAutoScanTask?.('relations', patch)}
+              onRunNow={() => showToast(`จำลองสแกนความสัมพันธ์ผ่าน Scanner Lane (${active.name}) แล้ว`)}
+            />
+            {/* SEMANTIC VISUAL NOVEL BOND HERO CARD (No Pink-Everywhere!) */}
+            <div className={`rounded-[22px] p-4 space-y-3.5 ${bondAuraClass}`}>
               <div className="flex items-center gap-3">
                 {/* Portrait Medallion */}
                 <div
-                  className={`w-14 h-14 rounded-[18px] p-[2.5px] shrink-0 ${
-                    visual.isSupporting ? 'sc-vn-portrait-ring-support' : 'sc-vn-portrait-ring'
-                  }`}
+                  className="w-14 h-14 rounded-[18px] p-[2.5px] shrink-0"
+                  style={{
+                    background: `linear-gradient(145deg, ${visual.color}, color-mix(in srgb, ${visual.color} 32%, transparent))`,
+                  }}
                 >
                   <div
                     className="w-full h-full rounded-[15.5px] flex items-center justify-center text-xl font-extrabold"
                     style={{
-                      background: 'linear-gradient(155deg, color-mix(in srgb, #f472b6 22%, var(--sc-surface)), var(--sc-card))',
+                      background: `linear-gradient(155deg, color-mix(in srgb, ${visual.color} 18%, var(--sc-surface)), var(--sc-card))`,
                     }}
                   >
                     {initial}
@@ -789,70 +941,102 @@ export function RelationsPreviewPane({
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-[18px] font-extrabold tracking-tight">{active.name}</span>
                     <span
-                      className="text-[10.5px] px-2 py-0.5 rounded-full font-bold"
+                      className="text-[10.5px] px-2 py-0.5 rounded-full font-bold border"
                       style={{
-                        background: visual.isSupporting ? 'rgba(251,191,36,0.18)' : 'rgba(244,114,182,0.18)',
-                        color: visual.isSupporting ? '#fcd34d' : '#f9a8d4',
+                        background: `color-mix(in srgb, ${visual.color} 18%, transparent)`,
+                        color: visual.color,
+                        borderColor: `color-mix(in srgb, ${visual.color} 40%, transparent)`,
                       }}
                     >
-                      {visual.isSupporting ? 'ตัวละครสมทบ' : 'สายความรัก'}
+                      {visual.stateTag}
+                    </span>
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold"
+                      style={{ background: 'rgba(148,163,184,0.14)', color: 'var(--sc-text-muted)' }}
+                    >
+                      {visual.isSupporting ? 'ตัวละครสมทบ' : visual.isRomanticActive ? '♥ สายความรัก' : 'จีบได้'}
                     </span>
                   </div>
-                  <div className="text-xs font-bold sc-accent-text mt-0.5">
+                  <div className="text-xs font-bold mt-0.5" style={{ color: visual.color }}>
                     {stage.current.label} <span className="font-medium sc-text-muted">· {active.mood}</span>
                   </div>
                   <div className="text-[11px] sc-text-muted">{visual.auraLabel}</div>
                 </div>
 
-                {/* Custom SVG Heart / Star Affinity Crest */}
+                {/* Semantic Bond Crest (Heart ONLY when romance is genuinely active!) */}
                 <div className="flex flex-col items-center shrink-0">
-                  {visual.isSupporting ? (
+                  {visual.crest === 'alert' ? (
+                    <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M12 3L2.8 19.5h18.4L12 3z"
+                        fill={visual.color}
+                        fillOpacity="0.18"
+                        stroke={visual.color}
+                        strokeWidth="1.6"
+                        strokeLinejoin="round"
+                      />
+                      <path d="M12 9.5v4.5M12 16.5v.2" stroke={visual.color} strokeWidth="1.9" strokeLinecap="round" />
+                    </svg>
+                  ) : visual.crest === 'shield' ? (
+                    <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M12 2.5l7.5 3.1v5.8c0 4.8-3.2 8.7-7.5 10.1-4.3-1.4-7.5-5.3-7.5-10.1V5.6L12 2.5z"
+                        fill={visual.color}
+                        fillOpacity="0.18"
+                        stroke={visual.color}
+                        strokeWidth="1.6"
+                        strokeLinejoin="round"
+                      />
+                      <path d="M9.2 12l2 2 3.8-4" fill="none" stroke={visual.color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  ) : visual.crest === 'star' ? (
                     <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">
                       <path
                         d="M12 2.5l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 16.5l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 2.5z"
-                        fill="rgba(251,191,36,0.25)"
-                        stroke="#fbbf24"
+                        fill={visual.color}
+                        fillOpacity="0.2"
+                        stroke={visual.color}
                         strokeWidth="1.6"
                         strokeLinejoin="round"
                       />
                     </svg>
+                  ) : visual.crest === 'compass' ? (
+                    <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="8.6" fill={visual.color} fillOpacity="0.14" stroke={visual.color} strokeWidth="1.5" />
+                      <polygon points="12,6.5 14.2,12 12,17.5 9.8,12" fill={visual.color} fillOpacity="0.52" stroke={visual.color} strokeWidth="0.9" />
+                    </svg>
                   ) : (
                     <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
                       <defs>
-                        <linearGradient id="sc_prev_hg" x1="0" y1="1" x2="1" y2="0">
-                          <stop offset="0%" stopColor="#ec4899" />
-                          <stop offset="100%" stopColor="#fb7185" />
-                        </linearGradient>
                         <clipPath id="sc_prev_hc">
                           <rect x="0" y={fillY.toFixed(1)} width="24" height="24" />
                         </clipPath>
                       </defs>
                       <path
                         d="M12 20.6l-1.35-1.23C5.4 14.62 2 11.53 2 7.75 2 4.66 4.42 2.25 7.5 2.25c1.74 0 3.41.81 4.5 2.09 1.09-1.28 2.76-2.09 4.5-2.09 3.08 0 5.5 2.41 5.5 5.5 0 3.78-3.4 6.87-8.65 11.63L12 20.6z"
-                        fill="rgba(244,114,182,0.14)"
-                        stroke="rgba(244,114,182,0.58)"
+                        fill={visual.color}
+                        fillOpacity="0.14"
+                        stroke={visual.color}
+                        strokeOpacity="0.6"
                         strokeWidth="1.4"
                       />
                       <path
                         d="M12 20.6l-1.35-1.23C5.4 14.62 2 11.53 2 7.75 2 4.66 4.42 2.25 7.5 2.25c1.74 0 3.41.81 4.5 2.09 1.09-1.28 2.76-2.09 4.5-2.09 3.08 0 5.5 2.41 5.5 5.5 0 3.78-3.4 6.87-8.65 11.63L12 20.6z"
-                        fill="url(#sc_prev_hg)"
+                        fill={visual.color}
                         clipPath="url(#sc_prev_hc)"
                       />
                     </svg>
                   )}
-                  <span
-                    className="font-mono-tabular text-[11px] font-extrabold"
-                    style={{ color: visual.isSupporting ? '#fbbf24' : '#f472b6' }}
-                  >
-                    {stage.progressPct}%
+                  <span className="font-mono-tabular text-[11px] font-extrabold" style={{ color: visual.color }}>
+                    {visual.heartPct}%
                   </span>
                 </div>
               </div>
 
               {/* Inner Monologue Whisper Bubble */}
               <div className="p-3 rounded-2xl sc-vn-whisper-box space-y-1">
-                <div className="text-[10.5px] font-bold" style={{ color: visual.isSupporting ? '#fbbf24' : '#f472b6' }}>
-                  เสียงในใจของ{active.name}
+                <div className="text-[10.5px] font-bold" style={{ color: visual.color }}>
+                  เสียงในใจของ{active.name} (ฝั่งตัวละคร → คุณ)
                 </div>
                 <p className="text-xs italic leading-relaxed">&ldquo;{whisperQuote}&rdquo;</p>
               </div>
@@ -868,13 +1052,13 @@ export function RelationsPreviewPane({
                     className="h-full rounded-full transition-all"
                     style={{
                       width: `${stage.progressPct}%`,
-                      background: 'linear-gradient(90deg, #f472b6, var(--sc-accent))',
+                      background: visual.color,
                     }}
                   />
                 </div>
               </div>
 
-              {/* 3-Heart / 3-Crystal Mini Meter Strip */}
+              {/* 3-Meter Strip */}
               <div className="grid grid-cols-3 gap-2">
                 <div className="p-2.5 rounded-xl border sc-hairline space-y-1.5" style={{ background: 'var(--sc-input-bg)' }}>
                   <div className="flex justify-between text-[10.5px]">
@@ -882,7 +1066,7 @@ export function RelationsPreviewPane({
                     <strong className="font-mono-tabular">{active.axes.intimacy}</strong>
                   </div>
                   <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(148,163,184,0.16)' }}>
-                    <div className="h-full rounded-full" style={{ width: `${intPct}%`, background: 'linear-gradient(90deg,#f59e0b,#fbbf24)' }} />
+                    <div className="h-full rounded-full" style={{ width: `${intPct}%`, background: '#f59e0b' }} />
                   </div>
                 </div>
                 <div className="p-2.5 rounded-xl border sc-hairline space-y-1.5" style={{ background: 'var(--sc-input-bg)' }}>
@@ -891,7 +1075,7 @@ export function RelationsPreviewPane({
                     <strong className="font-mono-tabular">{active.role === 'supporting' ? 'ล็อค' : active.axes.romance}</strong>
                   </div>
                   <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(148,163,184,0.16)' }}>
-                    <div className="h-full rounded-full" style={{ width: `${romPct}%`, background: 'linear-gradient(90deg,#ec4899,#fb7185)' }} />
+                    <div className="h-full rounded-full" style={{ width: `${romPct}%`, background: '#f472b6' }} />
                   </div>
                 </div>
                 <div className="p-2.5 rounded-xl border sc-hairline space-y-1.5" style={{ background: 'var(--sc-input-bg)' }}>
@@ -900,13 +1084,13 @@ export function RelationsPreviewPane({
                     <strong className="font-mono-tabular">{active.axes.trust}</strong>
                   </div>
                   <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(148,163,184,0.16)' }}>
-                    <div className="h-full rounded-full" style={{ width: `${truPct}%`, background: 'linear-gradient(90deg,#38bdf8,#818cf8)' }} />
+                    <div className="h-full rounded-full" style={{ width: `${truPct}%`, background: '#38bdf8' }} />
                   </div>
                 </div>
               </div>
 
               <div className="p-3 rounded-xl border sc-hairline text-xs leading-relaxed" style={{ background: 'var(--sc-input-bg)' }}>
-                <span className="font-bold sc-accent-text">ท่าทีต่อคุณตอนนี้: </span>
+                <span className="font-bold" style={{ color: visual.color }}>ท่าทีต่อคุณตอนนี้: </span>
                 {stage.current.behavior}
               </div>
 
@@ -1069,6 +1253,937 @@ export function RelationsPreviewPane({
                 </div>
               )}
             </div>
+          </div>
+        );
+      })()}
+
+      {subTab === 'web' && (() => {
+        const selEdge = selectedWebEdgeId ? webLayout.edges.find((e: any) => e.id === selectedWebEdgeId) : null;
+        const selNode = selectedWebNodeId ? webLayout.nodes.find((n: any) => n.id === selectedWebNodeId) : null;
+        const cn = webLayout.centerNode;
+        const effectiveFrom = names.includes(linkFrom) ? linkFrom : names[0] || '';
+        const effectiveTo = names.includes(linkTo) && linkTo !== effectiveFrom ? linkTo : names.find((n) => n !== effectiveFrom) || '';
+        return (
+          <div className="space-y-3.5">
+            <InlineAutoScanStrip
+              task={autoScanTasks?.relations_web}
+              onUpdate={(patch) => onUpdateAutoScanTask?.('relations_web', patch)}
+              onRunNow={() => showToast('จำลองสแกนใยสัมพันธ์ NPC ↔ NPC ผ่าน Scanner Lane แล้ว (เคารพเส้นที่ปักหมุดล็อค)')}
+            />
+            <div className="rounded-2xl overflow-hidden sc-rw-frame-surface">
+              <div
+                className="flex items-center justify-between gap-2 px-3 py-2 border-b sc-hairline text-[11px] flex-wrap"
+                style={{ background: 'var(--sc-card)' }}
+              >
+                <span className="font-bold">
+                  ใยสัมพันธ์ <span className="font-mono-tabular sc-accent-text">0 API</span> ·{' '}
+                  <span className="font-mono-tabular font-normal sc-text-muted">
+                    {names.length} ตัว / {npcLinks.length} เส้น
+                  </span>
+                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={!webLayout.hasCustomPositions}
+                    onClick={() => {
+                      setWebPositions({});
+                      showToast('รีเซ็ตผังใยสัมพันธ์กลับตำแหน่งวงกลมตั้งต้นแล้ว');
+                    }}
+                    className="px-2.5 py-1 rounded-lg border sc-hairline text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                    style={{ background: 'var(--sc-surface)' }}
+                  >
+                    <RotateCcw className="w-3 h-3" /> รีเซ็ตผัง
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 px-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWebViewMode('status');
+                    setSelectedWebEdgeId('');
+                  }}
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                    webViewMode === 'status' ? 'sc-accent-bg border-transparent' : 'sc-hairline sc-text-muted'
+                  }`}
+                  style={webViewMode === 'status' ? undefined : { background: 'var(--sc-surface)' }}
+                >
+                  สถานะความสัมพันธ์ (A ↔ B)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWebViewMode('feelings');
+                    setSelectedWebEdgeId('');
+                  }}
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-bold cursor-pointer border ${
+                    webViewMode === 'feelings' ? 'sc-accent-bg border-transparent' : 'sc-hairline sc-text-muted'
+                  }`}
+                  style={webViewMode === 'feelings' ? undefined : { background: 'var(--sc-surface)' }}
+                >
+                  ความรู้สึกสองฝั่ง (A → B)
+                </button>
+              </div>
+
+              {names.length >= 2 && (
+                <div
+                  className="flex flex-wrap items-center gap-1.5 px-2.5 py-2 mt-2 border-y sc-hairline"
+                  style={{ background: 'var(--sc-surface-alt)' }}
+                >
+                  <select
+                    value={webScanScope}
+                    onChange={(e) => setWebScanScope(e.target.value as any)}
+                    className="rounded-lg border sc-hairline px-2 py-1 text-[11px]"
+                    style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                  >
+                    <option value="recent">อ่าน N ข้อความล่าสุด</option>
+                    <option value="first">อ่าน N ข้อความแรก</option>
+                    <option value="range">ช่วงข้อความ X–Y</option>
+                    <option value="all">สแกนทั้งแชท (สุ่มครอบคลุม)</option>
+                  </select>
+                  {(webScanScope === 'recent' || webScanScope === 'first') && (
+                    <input
+                      type="number"
+                      min={3}
+                      max={200}
+                      value={webScanCount}
+                      onChange={(e) => setWebScanCount(Math.max(3, Math.min(200, Number(e.target.value) || 20)))}
+                      className="w-16 rounded-lg border sc-hairline px-2 py-1 text-[11px] font-mono-tabular"
+                      style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                    />
+                  )}
+                  {webScanScope === 'range' && (
+                    <>
+                      <input
+                        type="number"
+                        min={1}
+                        value={webScanStart}
+                        onChange={(e) => setWebScanStart(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-14 rounded-lg border sc-hairline px-1.5 py-1 text-[11px] font-mono-tabular"
+                        style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                      />
+                      <span className="text-[11px] sc-text-muted">–</span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={webScanEnd}
+                        onChange={(e) => setWebScanEnd(Math.max(1, Number(e.target.value) || 30))}
+                        className="w-14 rounded-lg border sc-hairline px-1.5 py-1 text-[11px] font-mono-tabular"
+                        style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                      />
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const scopeLabel =
+                        webScanScope === 'recent'
+                          ? `${webScanCount} ข้อความล่าสุด`
+                          : webScanScope === 'first'
+                            ? `${webScanCount} ข้อความแรก`
+                            : webScanScope === 'range'
+                              ? `ข้อความ ${webScanStart}–${webScanEnd}`
+                              : 'ทั้งแชท';
+                      const up = upsertNpcLink(npcLinks, {
+                        from: names[0],
+                        to: names[1],
+                        type: 'ally',
+                        label: 'พันธมิตรใกล้ชิด',
+                        strength: 75,
+                        note: `จำลองผลจากปุ่ม AI สแกนใย (${scopeLabel}) — ทั้งสองฝ่ายทำงานร่วมกันอย่างต่อเนื่องแม้จะมีมุมมองที่ต่างกันบ้าง`,
+                        feelingAB: {
+                          type: 'friend',
+                          label: 'เป็นมิตรและเชื่อใจ',
+                          note: `${names[0]} รู้สึกสบายใจและไว้ใจที่จะฝากงานสำคัญไว้กับ ${names[1]}`,
+                          strength: 72,
+                        },
+                        feelingBA: {
+                          type: 'tension',
+                          label: 'ห่วงแต่ยังไม่วางใจเต็มร้อย',
+                          note: `${names[1]} ยังระแวงว่า ${names[0]} อาจปิดบังข้อมูลสำคัญบางอย่างเอาไว้`,
+                          strength: -22,
+                        },
+                      });
+                      setNpcLinks(up.links);
+                      setWebViewMode('feelings');
+                      showToast(`AI สแกนใย (${scopeLabel}) สำเร็จ — สลับเป็นมุมมองความรู้สึกสองฝั่งให้ดูแล้ว`);
+                    }}
+                    className="ml-auto px-2.5 py-1 rounded-lg sc-accent-bg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" /> AI สแกนใย
+                  </button>
+                </div>
+              )}
+
+              <div className="flex gap-1.5 overflow-x-auto px-2.5 pt-2.5 pb-1">
+                {REL_WEB_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => {
+                      setWebFilter(f.id);
+                      setWebTypeFilter('');
+                      setSelectedWebEdgeId('');
+                    }}
+                    className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                      webFilter === f.id && !webTypeFilter ? 'sc-accent-bg border-transparent' : 'sc-hairline sc-text-muted'
+                    }`}
+                    style={webFilter === f.id && !webTypeFilter ? undefined : { background: 'var(--sc-surface)' }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="p-1.5 overflow-x-auto">
+                {(() => {
+                  const hasFocus = Boolean(selectedWebNodeId || selectedWebEdgeId);
+                  const connectedIds = new Set<string>();
+                  if (selectedWebNodeId) {
+                    connectedIds.add(selectedWebNodeId);
+                    webLayout.edges.forEach((e: any) => {
+                      if (e.fromId === selectedWebNodeId) connectedIds.add(e.toId);
+                      if (e.toId === selectedWebNodeId) connectedIds.add(e.fromId);
+                    });
+                  } else if (selEdge) {
+                    connectedIds.add(selEdge.fromId);
+                    connectedIds.add(selEdge.toId);
+                  }
+                  const centerLit = !hasFocus || connectedIds.has('__player__') || !selectedWebEdgeId;
+                  const sanitizeId = (raw: string) => String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+                  const renderOrnament = (ornament: string, x: number, y: number, color: string) => {
+                    if (ornament === 'heart') {
+                      return (
+                        <path
+                          d={`M ${x} ${y + 3.2} C ${x - 4.2} ${y + 0.2}, ${x - 4.2} ${y - 3.6}, ${x} ${y - 1.2} C ${x + 4.2} ${y - 3.6}, ${x + 4.2} ${y + 0.2}, ${x} ${y + 3.2} Z`}
+                          fill={color}
+                          stroke="rgba(255,255,255,0.75)"
+                          strokeWidth="0.6"
+                        />
+                      );
+                    }
+                    if (ornament === 'diamond') {
+                      return (
+                        <polygon
+                          points={`${x},${y - 4} ${x + 3.4},${y} ${x},${y + 4} ${x - 3.4},${y}`}
+                          fill={color}
+                          stroke="rgba(255,255,255,0.7)"
+                          strokeWidth="0.6"
+                        />
+                      );
+                    }
+                    if (ornament === 'spark') {
+                      return (
+                        <polygon
+                          points={`${x},${y - 4.5} ${x + 1.4},${y - 1.4} ${x + 4.5},${y} ${x + 1.4},${y + 1.4} ${x},${y + 4.5} ${x - 1.4},${y + 1.4} ${x - 4.5},${y} ${x - 1.4},${y - 1.4}`}
+                          fill={color}
+                          stroke="rgba(255,255,255,0.7)"
+                          strokeWidth="0.5"
+                        />
+                      );
+                    }
+                    return <circle cx={x} cy={y} r="2.6" fill="#fff" stroke={color} strokeWidth="1.3" />;
+                  };
+
+                  const clientToSvg = (clientX: number, clientY: number) => {
+                    const svg = webSvgRef.current;
+                    const ctm = svg?.getScreenCTM?.();
+                    if (!svg || !ctm) return null;
+                    const pt = svg.createSVGPoint();
+                    pt.x = clientX;
+                    pt.y = clientY;
+                    const res = pt.matrixTransform(ctm.inverse());
+                    return { x: res.x, y: res.y };
+                  };
+
+                  return (
+                    <svg
+                      ref={webSvgRef}
+                      viewBox={`0 0 ${webLayout.width} ${webLayout.height}`}
+                      className="w-full max-h-[412px] block select-none touch-none"
+                      role="img"
+                      aria-label="ผังใยความสัมพันธ์"
+                      onPointerMove={(e) => {
+                        const drag = webDragRef.current;
+                        if (!drag || e.pointerId !== drag.pointerId) return;
+                        const dist = Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY);
+                        if (!drag.moved && dist < 6) return;
+                        drag.moved = true;
+                        const svgPt = clientToSvg(e.clientX, e.clientY);
+                        if (!svgPt) return;
+                        const clamped = clampRelWebPos(svgPt.x, svgPt.y, webLayout.width, webLayout.height);
+                        setWebPositions((prev) => ({ ...prev, [drag.name]: clamped }));
+                      }}
+                      onPointerUp={(e) => {
+                        const drag = webDragRef.current;
+                        if (!drag || e.pointerId !== drag.pointerId) return;
+                        webDragRef.current = null;
+                        if (!drag.moved) {
+                          setSelectedWebNodeId((prev) => (prev === drag.id ? '' : drag.id));
+                          setSelectedWebEdgeId('');
+                        }
+                      }}
+                      onPointerCancel={() => {
+                        webDragRef.current = null;
+                      }}
+                    >
+                      <defs>
+                        <radialGradient id="sc_prev_rw_aura" cx="50%" cy="50%" r="58%">
+                          <stop offset="0%" stopColor="rgba(244,114,182,0.18)" />
+                          <stop offset="42%" stopColor="rgba(192,132,252,0.09)" />
+                          <stop offset="78%" stopColor="rgba(56,189,248,0.05)" />
+                          <stop offset="100%" stopColor="transparent" />
+                        </radialGradient>
+                        <radialGradient id="sc_prev_rw_hub" cx="35%" cy="30%" r="72%">
+                          <stop offset="0%" stopColor="#f9a8d4" />
+                          <stop offset="52%" stopColor="var(--sc-accent)" />
+                          <stop offset="100%" stopColor="color-mix(in srgb, var(--sc-accent) 68%, #1e1b4b)" />
+                        </radialGradient>
+                        {REL_LINK_TYPES.map((lt) => (
+                          <marker
+                            key={`arr_${lt.id}`}
+                            id={`sc_prev_rw_arr_${lt.id}`}
+                            viewBox="0 0 10 10"
+                            refX="8.5"
+                            refY="5"
+                            markerWidth="9"
+                            markerHeight="9"
+                            markerUnits="userSpaceOnUse"
+                            orient="auto"
+                          >
+                            <path d="M 1 1.5 L 9.5 5 L 1 8.5 L 2.8 5 Z" fill={lt.color} />
+                          </marker>
+                        ))}
+                        {webLayout.edges.map((e: any, i: number) => (
+                          <linearGradient
+                            key={`g_${e.id}`}
+                            id={`sc_prev_rw_g_${i}_${sanitizeId(e.id)}`}
+                            gradientUnits="userSpaceOnUse"
+                            x1={e.x1}
+                            y1={e.y1}
+                            x2={e.x2}
+                            y2={e.y2}
+                          >
+                            <stop offset="0%" stopColor={e.fromColor} />
+                            <stop offset="50%" stopColor={e.midColor || e.color} />
+                            <stop offset="100%" stopColor={e.toColor} />
+                          </linearGradient>
+                        ))}
+                        {webLayout.nodes.map((n: any, i: number) => (
+                          <radialGradient key={`ng_${n.id}`} id={`sc_prev_rw_ng_${i}`} cx="35%" cy="30%" r="75%">
+                            <stop offset="0%" stopColor={`color-mix(in srgb, ${n.secondaryColor} 38%, var(--sc-card))`} />
+                            <stop offset="100%" stopColor="var(--sc-card)" />
+                          </radialGradient>
+                        ))}
+                      </defs>
+
+                      <rect width="100%" height="100%" rx="16" fill="url(#sc_prev_rw_aura)" />
+                      {(webLayout.stars || []).map((s: any, idx: number) => (
+                        <circle
+                          key={`st_${idx}`}
+                          cx={s.x}
+                          cy={s.y}
+                          r={s.r}
+                          fill="var(--sc-text)"
+                          opacity={s.opacity}
+                          className={s.twinkle ? 'sc-rw-twinkle' : undefined}
+                        />
+                      ))}
+                      <circle
+                        cx={webLayout.cx}
+                        cy={webLayout.cy}
+                        r={96}
+                        fill="none"
+                        stroke="color-mix(in srgb, var(--sc-accent) 22%, var(--sc-border))"
+                        strokeWidth="0.9"
+                        strokeDasharray="2 6"
+                        opacity="0.65"
+                      />
+                      <circle
+                        cx={webLayout.cx}
+                        cy={webLayout.cy}
+                        r={158}
+                        fill="none"
+                        stroke="var(--sc-border)"
+                        strokeWidth="0.85"
+                        strokeDasharray="4 6"
+                        opacity="0.45"
+                      />
+                      {(webLayout.ticks || []).map((t: any, idx: number) => (
+                        <line
+                          key={`tk_${idx}`}
+                          x1={t.x1}
+                          y1={t.y1}
+                          x2={t.x2}
+                          y2={t.y2}
+                          stroke="var(--sc-border)"
+                          strokeWidth={t.major ? '1.3' : '0.8'}
+                          opacity={t.major ? '0.65' : '0.4'}
+                        />
+                      ))}
+
+                      {webLayout.edges.map((e: any, i: number) => {
+                        const gid = `sc_prev_rw_g_${i}_${sanitizeId(e.id)}`;
+                        const isSel = e.id === selectedWebEdgeId;
+                        const isLit = !hasFocus || isSel || (selectedWebNodeId && (e.fromId === selectedWebNodeId || e.toId === selectedWebNodeId));
+                        const isShimmer = isSel || e.category === 'romance' || e.category === 'secret';
+                        const shortLabel = e.label.length > 18 ? `${e.label.slice(0, 17)}…` : e.label;
+                        const lw = e.labelW || 64;
+                        return (
+                          <g
+                            key={e.id}
+                            onClick={() => {
+                              setSelectedWebEdgeId(isSel ? '' : e.id);
+                              setSelectedWebNodeId('');
+                            }}
+                            style={{ opacity: isLit ? 1 : 0.16, transition: 'opacity 240ms ease' }}
+                            className="cursor-pointer"
+                          >
+                            <path d={e.d} fill="none" stroke="transparent" strokeWidth={16} />
+                            <path
+                              d={e.d}
+                              fill="none"
+                              stroke={`url(#${gid})`}
+                              strokeWidth={isSel ? e.strokeWidth + 7 : e.strokeWidth + 4}
+                              strokeOpacity={isSel ? 0.28 : e.kind === 'npc' ? 0.16 : 0.12}
+                              strokeLinecap="round"
+                            />
+                            {e.dAlt && (
+                              <path
+                                d={e.dAlt}
+                                fill="none"
+                                stroke={e.color}
+                                strokeWidth={isSel ? 2.1 : 1.35}
+                                strokeOpacity={isSel ? 0.92 : 0.62}
+                                strokeDasharray={e.category === 'secret' ? '3 5' : e.category === 'tension' ? '7 4' : undefined}
+                                strokeLinecap="round"
+                              />
+                            )}
+                            <path
+                              d={e.d}
+                              fill="none"
+                              stroke={`url(#${gid})`}
+                              strokeWidth={isSel ? e.strokeWidth + 1.4 : e.strokeWidth}
+                              strokeOpacity={isSel ? 1 : e.kind === 'npc' ? 0.98 : 0.88}
+                              strokeDasharray={e.dashed ? '6 4' : undefined}
+                              markerEnd={e.directed || e.kind === 'player' ? `url(#sc_prev_rw_arr_${e.type})` : undefined}
+                              strokeLinecap="round"
+                            />
+                            {isShimmer && (
+                              <path
+                                className="sc-rw-silk-flow"
+                                d={e.d}
+                                fill="none"
+                                stroke="rgba(255,255,255,0.82)"
+                                strokeWidth={isSel ? 1.35 : 0.95}
+                                strokeDasharray="10 28"
+                                strokeLinecap="round"
+                              />
+                            )}
+                            {renderOrnament(e.ornament, e.midX, e.midY, e.color)}
+                            <g transform={`translate(${e.lx}, ${e.ly})`}>
+                              <rect
+                                x={-lw / 2}
+                                y={-9.5}
+                                width={lw}
+                                height={19}
+                                rx={9.5}
+                                fill="color-mix(in srgb, var(--sc-card) 92%, transparent)"
+                                stroke={isSel ? e.color : `color-mix(in srgb, ${e.color} 58%, transparent)`}
+                                strokeWidth={isSel ? 1.4 : 0.95}
+                              />
+                              <text y="3.5" textAnchor="middle" fontSize="9.2" fontWeight="700" fill={e.color}>
+                                {shortLabel}
+                              </text>
+                            </g>
+                          </g>
+                        );
+                      })}
+
+                      <g
+                        onClick={() => {
+                          setSelectedWebNodeId('');
+                          setSelectedWebEdgeId('');
+                        }}
+                        style={{ opacity: centerLit ? 1 : 0.35, transition: 'opacity 240ms ease' }}
+                        className="cursor-pointer"
+                      >
+                        <title>{cn.name}</title>
+                        <circle cx={cn.x} cy={cn.y} r={cn.r + 12} fill="color-mix(in srgb, var(--sc-accent) 14%, transparent)" />
+                        <circle cx={cn.x} cy={cn.y} r={cn.r + 6.5} fill="none" stroke="color-mix(in srgb, var(--sc-accent) 55%, transparent)" strokeWidth="1" strokeDasharray="3 4" />
+                        <circle cx={cn.x} cy={cn.y} r={cn.r} fill="url(#sc_prev_rw_hub)" stroke="rgba(255,255,255,0.82)" strokeWidth="2" />
+                        <circle cx={cn.x} cy={cn.y} r={cn.r - 4} fill="none" stroke="rgba(255,255,255,0.34)" strokeWidth="0.8" />
+                        <text
+                          x={cn.x}
+                          y={cn.y + 4}
+                          textAnchor="middle"
+                          fontSize={Array.from(cn.name || '').length > 6 ? '9.5' : '11.5'}
+                          fontWeight="800"
+                          fill="#fff"
+                        >
+                          {cn.name.length > 9 ? `${cn.name.slice(0, 8)}…` : cn.name}
+                        </text>
+                      </g>
+
+                      {webLayout.nodes.map((n: any, i: number) => {
+                        const isSel = n.id === selectedWebNodeId;
+                        const isLit = !hasFocus || connectedIds.has(n.id);
+                        const shortName = n.name.length > 14 ? `${n.name.slice(0, 13)}…` : n.name;
+                        const badgeDot =
+                          n.crestType === 'heart' ? '#f472b6' : n.crestType === 'tension' ? '#f87171' : n.crestType === 'shield' ? '#fbbf24' : '#38bdf8';
+                        return (
+                          <g
+                            key={n.id}
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              try {
+                                webSvgRef.current?.setPointerCapture?.(e.pointerId);
+                              } catch {
+                                // ignore
+                              }
+                              webDragRef.current = {
+                                pointerId: e.pointerId,
+                                id: n.id,
+                                name: n.name,
+                                startClientX: e.clientX,
+                                startClientY: e.clientY,
+                                moved: false,
+                              };
+                            }}
+                            style={{ opacity: isLit ? 1 : 0.24, transition: 'opacity 240ms ease', touchAction: 'none' }}
+                            className="cursor-grab active:cursor-grabbing"
+                          >
+                            <circle
+                              cx={n.x}
+                              cy={n.y}
+                              r={n.r + 9}
+                              fill={`color-mix(in srgb, ${n.color} ${isSel ? '20%' : '10%'}, transparent)`}
+                            />
+                            {isSel && (
+                              <circle
+                                cx={n.x}
+                                cy={n.y}
+                                r={n.r + 9.5}
+                                fill="none"
+                                stroke={n.color}
+                                strokeWidth="1.6"
+                                strokeDasharray="4 3"
+                                className="sc-rw-orbit-spin"
+                              />
+                            )}
+                            <circle cx={n.x} cy={n.y} r={n.ringR} fill="none" stroke="color-mix(in srgb, var(--sc-border) 60%, transparent)" strokeWidth="2" />
+                            <circle
+                              cx={n.x}
+                              cy={n.y}
+                              r={n.ringR}
+                              fill="none"
+                              stroke={n.color}
+                              strokeWidth="2.4"
+                              strokeLinecap="round"
+                              strokeDasharray={`${n.progressDash} ${n.ringCircumference}`}
+                              transform={`rotate(-90 ${n.x} ${n.y})`}
+                            />
+                            <circle cx={n.x} cy={n.y} r={n.r} fill={`url(#sc_prev_rw_ng_${i})`} stroke={`color-mix(in srgb, ${n.color} 55%, var(--sc-card))`} strokeWidth="1.2" />
+                            <circle cx={n.x} cy={n.y} r={n.r - 3.5} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="0.7" />
+                            <text x={n.x} y={n.y + 5} textAnchor="middle" fontSize="14.5" fontWeight="800" fill="var(--sc-text)">
+                              {n.initial}
+                            </text>
+                            <circle cx={n.x + n.r * 0.72} cy={n.y - n.r * 0.72} r="4" fill={badgeDot} stroke="var(--sc-card)" strokeWidth="1.4" />
+                            <text
+                              x={n.x}
+                              y={n.y + n.r + 17}
+                              textAnchor="middle"
+                              fontSize="10.5"
+                              fontWeight="700"
+                              fill="var(--sc-text)"
+                              stroke="var(--sc-card)"
+                              strokeWidth="3.2"
+                              paintOrder="stroke fill"
+                              strokeLinejoin="round"
+                            >
+                              {shortName}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  );
+                })()}
+              </div>
+
+              <div
+                className="flex items-center gap-1.5 flex-wrap px-2.5 py-2 border-t sc-hairline"
+                style={{ background: 'color-mix(in srgb, var(--sc-card) 78%, transparent)' }}
+              >
+                {REL_LINK_TYPES.map((lt) => {
+                  const isAct = webTypeFilter === lt.id;
+                  return (
+                    <button
+                      key={lt.id}
+                      type="button"
+                      onClick={() => {
+                        setWebTypeFilter((prev) => (prev === lt.id ? '' : lt.id));
+                        if (!isAct) setWebFilter('all');
+                        setSelectedWebEdgeId('');
+                      }}
+                      className={`sc-rw-legend-btn ${isAct ? 'is-active' : ''}`}
+                      style={{ '--sc-lt-color': lt.color } as any}
+                      title={`แตะเพื่อเน้นเฉพาะ ${lt.label}`}
+                    >
+                      <svg width="20" height="8" aria-hidden="true">
+                        <path
+                          d="M1 4 L19 4"
+                          fill="none"
+                          stroke={lt.color}
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeDasharray={lt.dashed ? '4 3' : undefined}
+                        />
+                      </svg>
+                      <span>{lt.short}</span>
+                    </button>
+                  );
+                })}
+                {webTypeFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setWebTypeFilter('')}
+                    className="sc-rw-legend-btn"
+                  >
+                    ล้างตัวกรองสี
+                  </button>
+                )}
+              </div>
+
+              <div className="p-3 border-t sc-hairline text-xs" style={{ background: 'var(--sc-card)' }}>
+                {selEdge ? (() => {
+                  const selEdgeMeta = selEdge as typeof selEdge & { linkId?: string; directed?: boolean };
+                  const selLink = selEdgeMeta.kind === 'npc' && selEdgeMeta.linkId
+                    ? npcLinks.find((l) => l.id === selEdgeMeta.linkId) || null
+                    : null;
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold" style={{ color: selEdgeMeta.color }}>
+                            {selEdgeMeta.typeLabel} · {selEdgeMeta.kind === 'npc' ? (selEdgeMeta.directed ? 'ความรู้สึกฝั่งเดียว' : 'NPC ↔ NPC') : 'ทิศทางเดียว (NPC → ผู้เล่น)'}
+                            {selLink?.pinned && ' · ปักหมุดล็อค (AI ไม่ทับ)'}
+                          </div>
+                          <div className="text-[13.5px] font-extrabold">
+                            {selEdgeMeta.fromName} {selEdgeMeta.directed || selEdgeMeta.kind === 'player' ? '→' : '↔'} {selEdgeMeta.toName}
+                          </div>
+                        </div>
+                        {selEdgeMeta.kind === 'npc' && selEdgeMeta.linkId && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextPinned = !selLink?.pinned;
+                                setNpcLinks(toggleNpcLinkPin(npcLinks, selEdgeMeta.linkId!));
+                                showToast(nextPinned ? 'ปักหมุดล็อคเส้นความสัมพันธ์แล้ว (AI สแกนจะไม่ทับ)' : 'ปลดล็อคเส้นความสัมพันธ์แล้ว');
+                              }}
+                              className="w-8 h-8 rounded-lg border sc-hairline inline-flex items-center justify-center cursor-pointer"
+                              style={{
+                                borderColor: selLink?.pinned ? 'var(--sc-accent)' : 'var(--sc-border)',
+                                color: selLink?.pinned ? 'var(--sc-accent)' : 'var(--sc-text-muted)',
+                              }}
+                              aria-label="ปักหมุดล็อคเส้นความสัมพันธ์"
+                              title={selLink?.pinned ? 'ปลดล็อคเส้นสัมพันธ์' : 'ปักหมุดล็อคไม่ให้ AI สแกนทับ'}
+                            >
+                              <Pin className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNpcLinks((prev) => removeNpcLink(prev, selEdgeMeta.linkId!));
+                                setSelectedWebEdgeId('');
+                                showToast('ลบเส้นความสัมพันธ์แล้ว');
+                              }}
+                              className="w-8 h-8 rounded-lg border sc-hairline inline-flex items-center justify-center sc-text-muted cursor-pointer"
+                              aria-label="ลบเส้นความสัมพันธ์"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-[12px] leading-relaxed whitespace-normal break-words" style={{ color: 'var(--sc-text-muted)' }}>
+                        <strong style={{ color: 'var(--sc-text)' }}>{selEdge.label}</strong>
+                        {selEdge.note ? ` — ${selEdge.note}` : ''} · น้ำหนัก <strong className="font-mono-tabular">{selEdge.strength}</strong>
+                      </div>
+                      {selLink && (selLink.feelingAB || selLink.feelingBA) && (
+                        <div className="space-y-1.5 pt-1">
+                          {([
+                            [selLink.from, selLink.to, selLink.feelingAB],
+                            [selLink.to, selLink.from, selLink.feelingBA],
+                          ] as const).map(([src, dst, f]) => {
+                            if (!f) return null;
+                            const fm = getLinkTypeMeta(f.type);
+                            return (
+                              <div
+                                key={`${src}_${dst}`}
+                                className="p-2 rounded-lg border text-[11.5px] space-y-0.5"
+                                style={{
+                                  borderColor: `color-mix(in srgb, ${fm.color} 35%, transparent)`,
+                                  background: `color-mix(in srgb, ${fm.color} 10%, transparent)`,
+                                }}
+                              >
+                                <div className="flex items-center justify-between gap-2 font-bold" style={{ color: fm.color }}>
+                                  <span>{src} → {dst} · {f.label || fm.short}</span>
+                                  <span className="font-mono-tabular text-[10.5px] sc-text-muted">{f.strength >= 0 ? `+${f.strength}` : f.strength}</span>
+                                </div>
+                                {f.note && <div className="leading-relaxed whitespace-normal break-words sc-text-muted">{f.note}</div>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })() : selNode ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-bold" style={{ color: selNode.color }}>
+                          {selNode.stageLabel} · {selNode.mood}
+                        </div>
+                        <div className="text-sm font-extrabold">
+                          {selNode.name}{' '}
+                          <span className="font-mono-tabular text-[11px] sc-text-muted">({selNode.progressPct}%)</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedNpc(selNode.name);
+                          setSubTab('mind');
+                        }}
+                        className="sc-accent-bg px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
+                      >
+                        ดูจิตใจ
+                      </button>
+                    </div>
+                    <div className="text-[11px] sc-text-muted font-mono-tabular">
+                      สนิท {selNode.axes.intimacy} · โรแมนติก {selNode.role === 'supporting' ? 'ล็อค' : selNode.axes.romance} · ไว้ใจ {selNode.axes.trust}
+                    </div>
+                    {npcs[selNode.name]?.lastThought && (
+                      <div className="text-[11.5px] italic leading-relaxed whitespace-normal break-words sc-text-muted">
+                        เสียงในใจต่อคุณ: &ldquo;{npcs[selNode.name].lastThought}&rdquo;
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[11.5px] sc-text-muted leading-relaxed">
+                    แตะตัวละครหรือเส้นเพื่ออ่านคำอธิบายฉบับเต็ม · ลากวงกลมตัวละครจัดตำแหน่งเองได้ · เส้นกับผู้เล่นแสดงเฉพาะความรู้สึกฝั่งตัวละคร → ผู้เล่น
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {names.length >= 2 && (
+              <div className="rounded-2xl border sc-hairline p-4 space-y-2.5" style={{ background: 'var(--sc-card)' }}>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-xs font-bold">สายสัมพันธ์ NPC ↔ NPC ({npcLinks.length})</div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const up = upsertNpcLink(
+                        npcLinks,
+                        {
+                          from: names[0],
+                          to: names[1],
+                          type: 'ally',
+                          label: 'พันธมิตรใกล้ชิด',
+                          strength: 72,
+                          note: 'AI วิเคราะห์จากแชทล่าสุดว่าทั้งคู่ร่วมมือกันเบื้องหลังอย่างแนบเนียน',
+                        },
+                        { respectPin: true }
+                      );
+                      setNpcLinks(up.links);
+                      showToast(
+                        up.skippedPinned
+                          ? `ข้าม ${names[0]} ↔ ${names[1]} เนื่องจากถูกปักหมุดล็อคไว้`
+                          : 'AI จำลองการวิเคราะห์ใยสัมพันธ์ NPC ↔ NPC สำเร็จ'
+                      );
+                    }}
+                    className="sc-accent-bg px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    AI วิเคราะห์ใยสัมพันธ์
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={effectiveFrom}
+                    onChange={(e) => setLinkFrom(e.target.value)}
+                    className="rounded-xl border sc-hairline px-2.5 py-2 text-xs"
+                    style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                  >
+                    {names.map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={effectiveTo}
+                    onChange={(e) => setLinkTo(e.target.value)}
+                    className="rounded-xl border sc-hairline px-2.5 py-2 text-xs"
+                    style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                  >
+                    {names.map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={linkType}
+                    onChange={(e) => setLinkType(e.target.value)}
+                    className="rounded-xl border sc-hairline px-2.5 py-2 text-xs"
+                    style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                  >
+                    {REL_LINK_TYPES.map((t) => (
+                      <option key={t.id} value={t.id}>{t.label}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min={-100}
+                    max={100}
+                    value={linkStrength}
+                    onChange={(e) => setLinkStrength(Number(e.target.value))}
+                    className="rounded-xl border sc-hairline px-2.5 py-2 text-xs font-mono-tabular"
+                    style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                    placeholder="น้ำหนัก"
+                  />
+                </div>
+                <input
+                  value={linkLabel}
+                  onChange={(e) => setLinkLabel(e.target.value)}
+                  placeholder="คำจำกัดความสั้นๆ เช่น หุ้นส่วนลับ, พี่สาวที่ไว้ใจ..."
+                  className="w-full rounded-xl border sc-hairline px-3 py-2 text-xs outline-none"
+                  style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                />
+                <input
+                  value={linkNote}
+                  onChange={(e) => setLinkNote(e.target.value)}
+                  placeholder="รายละเอียดเพิ่มเติม (ไม่บังคับ)"
+                  className="w-full rounded-xl border sc-hairline px-3 py-2 text-xs outline-none"
+                  style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!effectiveFrom || !effectiveTo || effectiveFrom === effectiveTo) {
+                      showToast('กรุณาเลือกตัวละคร 2 คนที่ต่างกัน');
+                      return;
+                    }
+                    const up = upsertNpcLink(npcLinks, {
+                      from: effectiveFrom,
+                      to: effectiveTo,
+                      type: linkType,
+                      strength: linkStrength,
+                      label: linkLabel,
+                      note: linkNote,
+                    });
+                    setNpcLinks(up.links);
+                    setLinkLabel('');
+                    setLinkNote('');
+                    showToast(up.updated ? `อัปเดตสายสัมพันธ์ ${effectiveFrom} ↔ ${effectiveTo}` : `เชื่อมสายสัมพันธ์ ${effectiveFrom} ↔ ${effectiveTo} แล้ว`);
+                  }}
+                  className="w-full sc-accent-bg py-2 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  เชื่อมสายสัมพันธ์ NPC ↔ NPC
+                </button>
+
+                <div className="space-y-2 pt-1">
+                  {npcLinks.map((lnk) => {
+                    const meta = getLinkTypeMeta(lnk.type);
+                    return (
+                      <div
+                        key={lnk.id}
+                        className="p-2.5 rounded-xl border sc-hairline space-y-1.5"
+                        style={{
+                          background: 'var(--sc-surface-alt)',
+                          borderColor: lnk.pinned ? 'color-mix(in srgb, var(--sc-accent) 50%, var(--sc-border))' : 'var(--sc-border)',
+                        }}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-extrabold leading-snug">
+                              {lnk.from} ↔ {lnk.to}{' '}
+                              <span style={{ color: meta.color }}>· {lnk.label || meta.short}</span>
+                            </div>
+                            <div className="text-[10.5px] sc-text-muted">
+                              {meta.label} · น้ำหนัก <strong className="font-mono-tabular">{lnk.strength}</strong>
+                              {lnk.pinned && <span className="ml-1 font-bold sc-accent-text">· ปักหมุดล็อค</span>}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextPinned = !lnk.pinned;
+                                setNpcLinks(toggleNpcLinkPin(npcLinks, lnk.id));
+                                showToast(nextPinned ? 'ปักหมุดล็อคเส้นสัมพันธ์แล้ว (AI ไม่เขียนทับ)' : 'ปลดล็อคเส้นสัมพันธ์แล้ว');
+                              }}
+                              className="p-1 cursor-pointer"
+                              style={{ color: lnk.pinned ? 'var(--sc-accent)' : 'var(--sc-text-muted)' }}
+                              aria-label="ปักหมุดล็อคเส้นความสัมพันธ์"
+                            >
+                              <Pin className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setNpcLinks((prev) => removeNpcLink(prev, lnk.id))}
+                              className="p-1 sc-text-muted cursor-pointer"
+                              aria-label="ลบเส้นความสัมพันธ์"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        {lnk.note && (
+                          <div className="text-[11.5px] leading-relaxed whitespace-normal break-words sc-text-muted">
+                            {lnk.note}
+                          </div>
+                        )}
+                        {(lnk.feelingAB || lnk.feelingBA) && (
+                          <div className="space-y-1 pt-0.5">
+                            {([
+                              [lnk.from, lnk.to, lnk.feelingAB],
+                              [lnk.to, lnk.from, lnk.feelingBA],
+                            ] as const).map(([src, dst, f]) => {
+                              if (!f) return null;
+                              const fm = getLinkTypeMeta(f.type);
+                              return (
+                                <div
+                                  key={`${lnk.id}_${src}_${dst}`}
+                                  className="px-2 py-1.5 rounded-lg border text-[11px]"
+                                  style={{
+                                    borderColor: `color-mix(in srgb, ${fm.color} 32%, transparent)`,
+                                    background: `color-mix(in srgb, ${fm.color} 9%, transparent)`,
+                                  }}
+                                >
+                                  <div className="flex justify-between gap-2 font-bold" style={{ color: fm.color }}>
+                                    <span>{src} → {dst} · {f.label || fm.short}</span>
+                                    <span className="font-mono-tabular text-[10px] sc-text-muted">{f.strength >= 0 ? `+${f.strength}` : f.strength}</span>
+                                  </div>
+                                  {f.note && <div className="leading-relaxed whitespace-normal break-words sc-text-muted mt-0.5">{f.note}</div>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         );
       })()}
@@ -1380,6 +2495,9 @@ export function WorldStatePreviewPane({
   mode,
   config,
   worldData,
+  knownCastNames = [],
+  autoScanTask,
+  onUpdateAutoScanTask,
   onToggle,
   onChangeMode,
   onUpdateConfig,
@@ -1391,6 +2509,9 @@ export function WorldStatePreviewPane({
   mode: string;
   config: any;
   worldData: any;
+  knownCastNames?: string[];
+  autoScanTask?: Record<string, any>;
+  onUpdateAutoScanTask?: (patch: Record<string, any>) => void;
   onToggle: (v: boolean) => void;
   onChangeMode: (m: string) => void;
   onUpdateConfig: (patch: Record<string, any>) => void;
@@ -1408,6 +2529,7 @@ export function WorldStatePreviewPane({
   const [editingCtx, setEditingCtx] = useState(false);
   const [ctxDesc, setCtxDesc] = useState('');
   const [ctxPresent, setCtxPresent] = useState('');
+  const [roomDropName, setRoomDropName] = useState('');
 
   const [exploreHint, setExploreHint] = useState('');
   const [suggestions, setSuggestions] = useState<Array<{ name: string; description: string; isSubRoom: boolean }>>([]);
@@ -1441,8 +2563,13 @@ export function WorldStatePreviewPane({
   const orderedNodes = useMemo(() => flattenLocationTree(w.locations), [w.locations]);
   const visibleNodes = useMemo(() => filterVisibleLocationTree(w.locations, collapsedIds), [w.locations, collapsedIds]);
   const blueprint = useMemo(
-    () => computeVisualBlueprintLayout(w.locations, { collapsedIds, currentLocationId: w.currentLocationId }),
-    [w.locations, collapsedIds, w.currentLocationId]
+    () =>
+      computeVisualBlueprintLayout(w.locations, {
+        collapsedIds,
+        currentLocationId: w.currentLocationId,
+        inventory: w.inventory,
+      }),
+    [w.locations, collapsedIds, w.currentLocationId, w.inventory]
   );
   const depthLabels = ['โซนหลัก', 'ชั้น / ส่วน', 'ห้องย่อย', 'มุมย่อย'];
   const parentIds = useMemo(() => orderedNodes.filter((n: any) => n.childCount > 0).map((n: any) => n.node.id), [orderedNodes]);
@@ -1581,6 +2708,11 @@ export function WorldStatePreviewPane({
             ))}
           </select>
         </div>
+        <InlineAutoScanStrip
+          task={autoScanTask}
+          onUpdate={(patch) => onUpdateAutoScanTask?.(patch)}
+          onRunNow={handleScanSceneSim}
+        />
       </div>
 
       {/* Primary Segmented Switch */}
@@ -1826,14 +2958,17 @@ export function WorldStatePreviewPane({
               </button>
             </div>
 
-            {/* MODE A: ZERO-API INTERACTIVE ARCHITECTURAL BLUEPRINT SVG MAP */}
-            {mapViewMode === 'visual' && (
+            {/* MODE A: ZERO-API INTERACTIVE ARCHITECTURAL BLUEPRINT SVG MAP + LIVE NPC TOKENS (v4) */}
+            {mapViewMode === 'visual' && (() => {
+              const placedNamesSet = new Set<string>(w.locations.flatMap((l: any) => (Array.isArray(l.present) ? l.present : [])));
+              const unplacedCast = knownCastNames.filter((n) => !placedNamesSet.has(n));
+              return (
               <div className="rounded-2xl overflow-hidden sc-bp-frame-surface">
                 <div
                   className="flex items-center justify-between gap-2 px-3 py-2 border-b sc-hairline text-[11px] flex-wrap"
                   style={{ background: 'var(--sc-card)' }}
                 >
-                  <span className="sc-text-muted">แตะห้องเพื่อดูข้อมูล / ย้ายฉาก · แตะปุ่มมุมขวาเพื่อย่อขยาย</span>
+                  <span className="sc-text-muted">แตะห้องหรือเหรียญ NPC · ฟรี 0 API</span>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
@@ -1865,6 +3000,98 @@ export function WorldStatePreviewPane({
                     </button>
                   </div>
                 </div>
+
+                {/* v1.2.0 Live NPC Auto-Placement Control Strip */}
+                <div
+                  className="flex items-center justify-between gap-2 px-3 py-2 border-b sc-hairline text-[11px] flex-wrap"
+                  style={{ background: 'color-mix(in srgb, var(--sc-surface) 60%, var(--sc-card))' }}
+                >
+                  <label className="flex items-center gap-1.5 font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={w.autoPlaceMode !== 'manual'}
+                      onChange={(e) => {
+                        onChangeWorld({ ...w, autoPlaceMode: e.target.checked ? 'auto' : 'manual' });
+                        showToast(
+                          e.target.checked ? 'เปิดให้ AI จัดวาง NPC บนแผนที่อัตโนมัติแล้ว' : 'สลับเป็นโหมดย้าย NPC ด้วยตัวเอง'
+                        );
+                      }}
+                      className="w-3.5 h-3.5 accent-current"
+                    />
+                    <span>ให้ AI จัดวาง NPC อัตโนมัติ</span>
+                  </label>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = applyNpcPlacements(
+                          w,
+                          [
+                            { name: 'คิริน', location: 'ห้องครัว' },
+                            { name: 'รินดา', location: 'คาเฟ่ริมแม่น้ำ "แสงจันทร์"' },
+                          ],
+                          { createMissingRooms: false }
+                        );
+                        onChangeWorld(res.world);
+                        showToast(`จัดวางตำแหน่ง NPC ด่วน ${res.placedCount} คนแล้ว (0 API)`);
+                      }}
+                      className="px-2 py-1 rounded-lg border sc-hairline text-[10.5px] font-semibold cursor-pointer"
+                      style={{ background: 'var(--sc-surface-alt)' }}
+                    >
+                      จัดวางด่วน (0 API)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = applyNpcPlacements(
+                          w,
+                          [
+                            { name: 'คิริน', location: 'ห้องนั่งเล่น' },
+                            { name: 'รินดา', location: 'ห้องครัว' },
+                          ],
+                          { createMissingRooms: false }
+                        );
+                        onChangeWorld(res.world);
+                        showToast(`AI จัดวางตัวละคร ${res.placedCount} คนลงแผนที่อัตโนมัติแล้ว`);
+                      }}
+                      className="sc-accent-bg px-2.5 py-1 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      AI จัดวาง NPC
+                    </button>
+                  </div>
+                </div>
+
+                {unplacedCast.length > 0 && (
+                  <div className="flex items-center gap-1.5 px-3 py-1.5 border-b sc-hairline flex-wrap text-[10.5px]">
+                    <span className="sc-text-muted">ยังไม่วางบนแผนที่:</span>
+                    {unplacedCast.map((name) => {
+                      const tk = buildNpcTokenMeta(name);
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() => {
+                            const targetId = selectedLoc?.id || w.currentLocationId;
+                            if (!targetId) return;
+                            onChangeWorld(moveNpcToLocation(w, name, targetId));
+                            showToast(`วาง "${name}" ลงใน "${selectedLoc?.name || 'ห้องปัจจุบัน'}" แล้ว`);
+                          }}
+                          className="inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full border sc-hairline font-bold cursor-pointer"
+                          style={{ background: 'var(--sc-input-bg)' }}
+                        >
+                          <span
+                            className="w-4 h-4 rounded-full inline-flex items-center justify-center text-[9px] font-extrabold text-slate-950"
+                            style={{ background: tk.color }}
+                          >
+                            {tk.initial}
+                          </span>
+                          <span>+ {name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <div className="overflow-auto max-h-[360px] p-2.5">
                   <div
@@ -2006,17 +3233,100 @@ export function WorldStatePreviewPane({
                                 dangerouslySetInnerHTML={{ __html: getLocationGlyphSvgPaths(n.glyph) }}
                               />
                             </g>
-                            <text x={n.x + 44} y={n.y + 25} fontSize="11.5" fontWeight="700" fill="var(--sc-text)">
+                            <text x={n.x + 44} y={n.y + 23} fontSize="11.5" fontWeight="700" fill="var(--sc-text)">
                               {n.name.length > 14 ? `${n.name.slice(0, 13)}…` : n.name}
                             </text>
                             <text
                               x={n.x + 44}
-                              y={n.y + 42}
+                              y={n.y + 38}
                               fontSize="9.5"
                               fill={n.isCurrent ? 'var(--sc-accent)' : 'var(--sc-text-muted)'}
                             >
                               {subText.length > 17 ? `${subText.slice(0, 16)}…` : subText}
                             </text>
+                            {/* v1.2.0 Live NPC Avatar Coins */}
+                            {Array.isArray(n.npcTokens) && n.npcTokens.length > 0 && (
+                              <g>
+                                {n.npcTokens.slice(0, 4).map((tk: any, ti: number) => {
+                                  const tx = n.x + 20 + ti * 20;
+                                  const ty = n.y + n.h - 14;
+                                  return (
+                                    <g
+                                      key={tk.name}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedMapNodeId(n.id);
+                                        showToast(`เหรียญตัวละคร: ${tk.name} (อยู่ที่ ${n.name})`);
+                                      }}
+                                      className="cursor-pointer"
+                                    >
+                                      <title>{tk.name}</title>
+                                      <circle cx={tx} cy={ty} r={9.5} fill={tk.color} stroke="var(--sc-card)" strokeWidth="1.8" />
+                                      <text x={tx} y={ty + 3.5} textAnchor="middle" fontSize="9" fontWeight="800" fill="#0f172a">
+                                        {tk.initial}
+                                      </text>
+                                    </g>
+                                  );
+                                })}
+                                {n.npcTokens.length > 4 && (
+                                  <g>
+                                    <circle
+                                      cx={n.x + 20 + 4 * 20}
+                                      cy={n.y + n.h - 14}
+                                      r={9.5}
+                                      fill="var(--sc-surface-alt)"
+                                      stroke="var(--sc-border)"
+                                      strokeWidth="1.2"
+                                    />
+                                    <text
+                                      x={n.x + 20 + 4 * 20}
+                                      y={n.y + n.h - 10.5}
+                                      textAnchor="middle"
+                                      fontSize="8.5"
+                                      fontWeight="800"
+                                      fill="var(--sc-text)"
+                                    >
+                                      +{n.npcTokens.length - 4}
+                                    </text>
+                                  </g>
+                                )}
+                              </g>
+                            )}
+                            {Number(n.droppedItemCount) > 0 && (
+                              <g>
+                                <title>{`สิ่งของที่วางทิ้งไว้ในห้องนี้ (${n.droppedItemCount} ชิ้น)`}</title>
+                                <rect
+                                  x={n.x + n.w - (n.childCount > 0 ? 58 : 34)}
+                                  y={n.y + n.h - 19}
+                                  width="26"
+                                  height="16"
+                                  rx="6"
+                                  fill="var(--sc-surface-alt)"
+                                  stroke="var(--sc-accent)"
+                                  strokeOpacity="0.6"
+                                />
+                                <rect
+                                  x={n.x + n.w - (n.childCount > 0 ? 53 : 29)}
+                                  y={n.y + n.h - 14.5}
+                                  width="7"
+                                  height="7"
+                                  rx="1.2"
+                                  fill="none"
+                                  stroke="var(--sc-accent)"
+                                  strokeWidth="1.2"
+                                />
+                                <text
+                                  x={n.x + n.w - (n.childCount > 0 ? 41 : 17)}
+                                  y={n.y + n.h - 8}
+                                  textAnchor="middle"
+                                  fontSize="9"
+                                  fontWeight="800"
+                                  fill="var(--sc-accent)"
+                                >
+                                  {n.droppedItemCount}
+                                </text>
+                              </g>
+                            )}
                             {n.isCurrent && (
                               <circle
                                 cx={n.x + n.w - 12}
@@ -2079,12 +3389,6 @@ export function WorldStatePreviewPane({
                         {selectedLoc.description && (
                           <p className="text-xs sc-text-muted mt-0.5 leading-relaxed">{selectedLoc.description}</p>
                         )}
-                        {selectedLoc.present?.length > 0 && (
-                          <div className="text-[11px] sc-text-muted mt-1 inline-flex items-center gap-1">
-                            <Users className="w-3 h-3" />
-                            {selectedLoc.present.join(' · ')}
-                          </div>
-                        )}
                       </div>
                       <button
                         type="button"
@@ -2103,6 +3407,176 @@ export function WorldStatePreviewPane({
                         <Pin className="w-3.5 h-3.5" />
                       </button>
                     </div>
+
+                    {/* Live NPC Token Mover + Position Lock inside Inspector */}
+                    <div className="pt-2 border-t sc-hairline space-y-1.5">
+                      <div className="text-[11px] font-bold sc-text-muted">
+                        ตัวละครในห้องนี้ ({(selectedLoc.present || []).length}) · แตะแม่กุญแจเพื่อล็อคไม่ให้ AI ย้าย
+                      </div>
+                      {(selectedLoc.present || []).length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {(selectedLoc.present || []).map((pName: string) => {
+                            const tk = buildNpcTokenMeta(pName);
+                            const isLocked = Array.isArray(w.lockedNpcPositions) && w.lockedNpcPositions.includes(pName);
+                            return (
+                              <div
+                                key={pName}
+                                className="inline-flex items-center gap-1.5 pl-1 pr-1.5 py-0.5 rounded-full border text-[11px] font-bold"
+                                style={{
+                                  background: 'var(--sc-input-bg)',
+                                  borderColor: isLocked ? 'var(--sc-accent)' : 'var(--sc-border)',
+                                }}
+                              >
+                                <span
+                                  className="w-4 h-4 rounded-full inline-flex items-center justify-center text-[9px] font-extrabold text-slate-950"
+                                  style={{ background: tk.color }}
+                                >
+                                  {tk.initial}
+                                </span>
+                                <span>{pName}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const res = toggleNpcPlacementLock(w, pName);
+                                    onChangeWorld(res.world);
+                                    showToast(
+                                      res.locked
+                                        ? `ล็อคตำแหน่ง "${pName}" แล้ว (AI สแกน/จัดวางจะไม่ย้าย)`
+                                        : `ปลดล็อคตำแหน่ง "${pName}" แล้ว`
+                                    );
+                                  }}
+                                  className="w-5 h-5 rounded inline-flex items-center justify-center border cursor-pointer"
+                                  style={{
+                                    borderColor: isLocked ? 'var(--sc-accent)' : 'var(--sc-border)',
+                                    color: isLocked ? 'var(--sc-accent)' : 'var(--sc-text-muted)',
+                                  }}
+                                  title={isLocked ? 'ปลดล็อคตำแหน่ง NPC' : 'ล็อคตำแหน่ง NPC นี้ไม่ให้ AI ย้าย'}
+                                >
+                                  {isLocked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
+                                </button>
+                                <select
+                                  value=""
+                                  onChange={(e) => {
+                                    const dest = e.target.value;
+                                    if (!dest) return;
+                                    onChangeWorld(moveNpcToLocation(w, pName, dest));
+                                    showToast(
+                                      dest === '__unplaced__'
+                                        ? `นำ "${pName}" ออกจากแผนที่แล้ว`
+                                        : `ย้าย "${pName}" ไปยังห้องใหม่แล้ว`
+                                    );
+                                  }}
+                                  className="rounded border sc-hairline px-1 py-0 text-[10px]"
+                                  style={{ background: 'var(--sc-surface)', color: 'var(--sc-text)' }}
+                                >
+                                  <option value="">ย้าย…</option>
+                                  {w.locations
+                                    .filter((l: any) => l.id !== selectedLoc.id)
+                                    .map((l: any) => (
+                                      <option key={l.id} value={l.id}>
+                                        ไป: {l.name}
+                                      </option>
+                                    ))}
+                                  <option value="__unplaced__">นำออก</option>
+                                </select>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] sc-text-muted">ยังไม่มีตัวละครในห้องนี้</p>
+                      )}
+                    </div>
+
+                    {/* Room Dropped Items (World Atlas v4) */}
+                    {(() => {
+                      const roomDropped = getRoomDroppedItems(w, selectedLoc.id);
+                      const bagCandidates = w.inventory.filter((i: any) => i.kind === 'item' && !i.locationId);
+                      return (
+                        <div className="pt-2 border-t sc-hairline space-y-1.5">
+                          <div className="text-[11px] font-bold sc-text-muted">
+                            สิ่งของที่วางทิ้งไว้ในห้องนี้ ({roomDropped.length})
+                          </div>
+                          {roomDropped.length > 0 ? (
+                            <div className="space-y-1">
+                              {roomDropped.map((item: any) => (
+                                <div
+                                  key={item.id}
+                                  className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border sc-hairline"
+                                  style={{ background: 'var(--sc-surface-alt)' }}
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[11.5px] font-bold truncate">
+                                      {item.name}
+                                      {item.qty > 1 && <span className="ml-1 font-mono-tabular sc-accent-text">×{item.qty}</span>}
+                                    </div>
+                                    {item.description && (
+                                      <div className="text-[10px] sc-text-muted truncate">{item.description}</div>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const res = pickUpRoomItem(w, item.id, 'ผู้เล่น');
+                                      onChangeWorld(res.world);
+                                      showToast(`เก็บ "${item.name}" เข้ากระเป๋าแล้ว`);
+                                    }}
+                                    className="px-2 py-1 rounded-lg border sc-hairline text-[10.5px] font-semibold whitespace-nowrap cursor-pointer"
+                                    style={{ background: 'var(--sc-surface)' }}
+                                  >
+                                    เก็บเข้ากระเป๋า
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-[11px] sc-text-muted">ยังไม่มีสิ่งของวางทิ้งไว้ในห้องนี้</p>
+                          )}
+                          {bagCandidates.length > 0 && (
+                            <select
+                              value=""
+                              onChange={(e) => {
+                                if (!e.target.value) return;
+                                onChangeWorld(dropItemInRoom(w, { itemId: e.target.value, locationId: selectedLoc.id }).world);
+                                showToast('วางสิ่งของจากกระเป๋าลงในห้องนี้แล้ว');
+                              }}
+                              className="w-full rounded-lg border sc-hairline px-2 py-1 text-[11px]"
+                              style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                            >
+                              <option value="">+ วางของจากกระเป๋าลงในห้องนี้…</option>
+                              {bagCandidates.map((it: any) => (
+                                <option key={it.id} value={it.id}>
+                                  {it.name} ({it.owner || 'ฉากกลาง'}{it.qty > 1 ? ` ×${it.qty}` : ''})
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <div className="flex gap-1.5">
+                            <input
+                              value={roomDropName}
+                              onChange={(e) => setRoomDropName(e.target.value)}
+                              placeholder="วางสิ่งของใหม่ลงห้องนี้ เช่น กุญแจสำรอง..."
+                              className="flex-1 rounded-lg border sc-hairline px-2.5 py-1 text-[11px] outline-none"
+                              style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!roomDropName.trim()) return;
+                                onChangeWorld(dropItemInRoom(w, { name: roomDropName.trim(), qty: 1, locationId: selectedLoc.id }).world);
+                                showToast(`วาง "${roomDropName.trim()}" ทิ้งไว้ในห้องนี้แล้ว`);
+                                setRoomDropName('');
+                              }}
+                              className="px-2.5 py-1 rounded-lg border sc-hairline text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                              style={{ background: 'var(--sc-surface-alt)' }}
+                            >
+                              วางลงห้อง
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     <div className="flex flex-wrap items-center gap-1.5">
                       {selectedLoc.id === w.currentLocationId ? (
                         <span
@@ -2149,7 +3623,8 @@ export function WorldStatePreviewPane({
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
 
             {/* MODE B: COLLAPSIBLE MULTI-LEVEL TREE LIST */}
             {mapViewMode === 'tree' &&
@@ -2865,12 +4340,16 @@ export function WorldStatePreviewPane({
 export function ProseGuardPreviewPane({
   enabled,
   proseConfig,
+  autoScanTask,
+  onUpdateAutoScanTask,
   onToggle,
   onChangeProse,
   showToast,
 }: {
   enabled: boolean;
   proseConfig: any;
+  autoScanTask?: Record<string, any>;
+  onUpdateAutoScanTask?: (patch: Record<string, any>) => void;
   onToggle: (v: boolean) => void;
   onChangeProse: (next: any) => void;
   showToast: (msg: string) => void;
@@ -2947,19 +4426,27 @@ export function ProseGuardPreviewPane({
 
   return (
     <div className="space-y-3.5">
-      <div className="rounded-2xl border sc-hairline p-3.5 flex items-center justify-between gap-2" style={{ background: 'var(--sc-card)' }}>
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-10 h-10 rounded-xl sc-squircle-icon inline-flex items-center justify-center shrink-0">
-            <Feather className="w-5 h-5" />
-          </span>
-          <div className="min-w-0">
-            <div className="text-[13.5px] font-bold truncate">Prose Guard · คุมสำนวนภาษาไทย</div>
-            <div className="text-[11px] sc-text-muted font-mono-tabular">
-              ฉีดจริง Top {directive.injectedCount}/{cfg.topNCap} (กัน Pink Elephant) · {directive.tokens}t
+      <div className="rounded-2xl border sc-hairline p-3.5 space-y-2.5" style={{ background: 'var(--sc-card)' }}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-10 h-10 rounded-xl sc-squircle-icon inline-flex items-center justify-center shrink-0">
+              <Feather className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-bold truncate">Prose Guard · คุมสำนวนภาษาไทย</div>
+              <div className="text-[11px] sc-text-muted font-mono-tabular">
+                ฉีดจริง Top {directive.injectedCount}/{cfg.topNCap} (กัน Pink Elephant) · {directive.tokens}t
+              </div>
             </div>
           </div>
+          <MiniToggle checked={enabled} onChange={onToggle} label="เปิดปิด Prose" />
         </div>
-        <MiniToggle checked={enabled} onChange={onToggle} label="เปิดปิด Prose" />
+        <InlineAutoScanStrip
+          task={autoScanTask}
+          isLocal
+          onUpdate={(patch) => onUpdateAutoScanTask?.(patch)}
+          onRunNow={handleRunFreeScan}
+        />
       </div>
 
       <div className="flex gap-1 p-1 rounded-xl border sc-hairline" style={{ background: 'var(--sc-input-bg)' }}>
@@ -3008,6 +4495,24 @@ export function ProseGuardPreviewPane({
                 สแกนฟรีตอนนี้
               </button>
             </div>
+            <label
+              className="flex items-center gap-2 px-2.5 py-2 rounded-xl border sc-hairline text-[11.5px] cursor-pointer"
+              style={{ background: 'var(--sc-input-bg)' }}
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(cfg.autoApplyEnabled)}
+                onChange={(e) => {
+                  onChangeProse({ ...cfg, autoApplyEnabled: e.target.checked });
+                  showToast(
+                    e.target.checked
+                      ? 'เปิดส่งคำซ้ำเข้า Cooling Pool อัตโนมัติหลัง Auto-Scan แล้ว'
+                      : 'ปิดการส่งคำซ้ำอัตโนมัติ (แจ้งเตือนอย่างเดียว)'
+                  );
+                }}
+              />
+              <span>เมื่อ Auto-Scan พบคำซ้ำ ≥ {cfg.autoApplyThreshold || 3} ครั้ง ให้ส่งเข้า Cooling Pool อัตโนมัติ</span>
+            </label>
           </div>
 
           <div className="space-y-2.5">

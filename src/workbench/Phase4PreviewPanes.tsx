@@ -156,6 +156,8 @@ export function TimelineFullPreviewPane({
   timelineData,
   hiddenArchive,
   simulatedChat,
+  autoScanTask,
+  onUpdateAutoScanTask,
   onToggle,
   onChangeMode,
   onChangeTimeline,
@@ -168,6 +170,8 @@ export function TimelineFullPreviewPane({
   timelineData: any;
   hiddenArchive: any[];
   simulatedChat: any[];
+  autoScanTask?: { enabled?: boolean; everyN?: number };
+  onUpdateAutoScanTask?: (patch: { enabled?: boolean; everyN?: number }) => void;
   onToggle: (v: boolean) => void;
   onChangeMode: (m: string) => void;
   onChangeTimeline: (next: any) => void;
@@ -334,6 +338,43 @@ export function TimelineFullPreviewPane({
               </option>
             ))}
           </select>
+        </div>
+
+        <div
+          className="flex items-center gap-1.5 flex-wrap px-2.5 py-1.5 rounded-xl border sc-hairline text-[11px]"
+          style={{ background: 'var(--sc-surface-alt)' }}
+        >
+          <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={Boolean(autoScanTask?.enabled)}
+              onChange={(e) => onUpdateAutoScanTask?.({ enabled: e.target.checked })}
+            />
+            <span>Auto</span>
+          </label>
+          <select
+            value={Number(autoScanTask?.everyN) || 4}
+            onChange={(e) => onUpdateAutoScanTask?.({ everyN: Number(e.target.value) || 4 })}
+            className="rounded-lg border sc-hairline px-1.5 py-0.5 text-[10.5px]"
+            style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+          >
+            {[1, 2, 3, 4, 5, 8, 10].map((n) => (
+              <option key={n} value={n}>
+                ทุก {n} แชท
+              </option>
+            ))}
+          </select>
+          <span className="font-mono-tabular text-[10px] sc-text-muted flex-1 min-w-[80px] truncate">
+            {autoScanTask?.enabled ? `อีก ${Number(autoScanTask?.everyN) || 4} แชท` : 'ปิด Auto'} · Scanner
+          </span>
+          <button
+            type="button"
+            onClick={() => showToast(`จำลองสแกน Timeline & สมอความจำผ่าน Scanner Lane (${tl.config.scanDepth} แชท) แล้ว`)}
+            className="px-2 py-0.5 rounded-lg border sc-hairline text-[10.5px] font-semibold cursor-pointer"
+            style={{ background: 'var(--sc-surface)' }}
+          >
+            สแกนเลย
+          </button>
         </div>
       </div>
 

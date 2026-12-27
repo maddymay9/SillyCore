@@ -7,6 +7,7 @@
 import { storage } from '../core/storage.js';
 import { EXECUTION_MODES } from '../core/modulesRegistry.js';
 import { eventBus } from '../core/eventBus.js';
+import { renderInlineAutoScanStripHtml } from './laneAndScanUi.js';
 import { MEMORY_ANCHOR_TYPES, searchMemoryVault, tokenizeThaiAware } from '../core/memorySearch.js';
 import {
   TIMELINE_SCAN_DEPTHS,
@@ -106,6 +107,7 @@ export async function renderTimelineFullPane(settings, chatId, p4) {
           ${TIMELINE_SCAN_DEPTHS.map((d) => `<option value="${d}" ${tl.config.scanDepth === d ? 'selected' : ''}>สแกน ${d} แชท</option>`).join('')}
         </select>
       </div>
+      ${renderInlineAutoScanStripHtml({ taskId: 'timeline', settings, chatState, chatId })}
     </div>
   `;
 

@@ -40,6 +40,12 @@ import {
 import { buildTimelineLorebookEntries, exportTimelineToLorebook } from '../modules/timeline.js';
 import { listConnectionProfiles } from '../core/apiEngine.js';
 import { eventBus } from '../core/eventBus.js';
+import {
+  renderDualLanesCardHtml,
+  renderAutoScanSchedulerCardHtml,
+  handleLaneAndScanAction,
+  handleLaneAndScanChange,
+} from './laneAndScanUi.js';
 import { renderUpdateStripHtml, openWhatsNewModal } from './whatsNewModal.js';
 import {
   createPhase2State,
@@ -57,6 +63,7 @@ import {
   renderProsePane,
   handlePhase3Action,
   handlePhase3Change,
+  attachPhase3WebDrag,
 } from './phase3Panes.js';
 import {
   createPhase4State,
@@ -124,6 +131,8 @@ export class SillyCorePanel {
     this.timelineSubTab = 'search'; // 'search' | 'add'
     this.showQuickSwitches = false;
     this.showSynergy = false;
+    this.showCombinedPrompt = false;
+    this._searchDebounce = null;
     this.memoryQuery = '';
     this.lorebookExportMsg = '';
     this.lbDiff = null; // { kind, worldName, counts, items }
@@ -182,16 +191,26 @@ export class SillyCorePanel {
     dialog.addEventListener('input', (e) => {
       if (e.target.id === 'sc-mem-search') {
         this.memoryQuery = e.target.value;
-        this._refreshMemoryResults();
+        clearTimeout(this._searchDebounce);
+        this._searchDebounce = setTimeout(() => this._refreshMemoryResults(), 160);
       }
       if (e.target.id === 'sc-wkb-search') {
         this.p3.world.kbQuery = e.target.value;
-        this.render();
+        clearTimeout(this._searchDebounce);
+        this._searchDebounce = setTimeout(() => this.render(), 220);
       }
       if (e.target.id === 'sc-tl-mem-search') {
         this.p4.timeline.query = e.target.value;
-        this.render();
+        clearTimeout(this._searchDebounce);
+        this._searchDebounce = setTimeout(() => this.render(), 220);
       }
+    });
+
+    attachPhase3WebDrag({
+      dialog,
+      p3: this.p3,
+      getCurrentChatId: () => this.getCurrentChatId(),
+      render: () => this.render(),
     });
   }
 
@@ -251,7 +270,7 @@ export class SillyCorePanel {
     if (this.activePane === 'npcForge') return renderNpcForgePane(settings, chatId, this.p2);
     if (this.activePane === 'relations') return renderRelationsPane(settings, chatId, this.p3);
     if (this.activePane === 'world') return renderWorldPane(settings, chatId, this.p3);
-    if (this.activePane === 'prose') return renderProsePane(settings, this.p3);
+    if (this.activePane === 'prose') return renderProsePane(settings, chatId, this.p3);
     if (this.activePane === 'phone') return renderPhonePane(settings, chatId, this.ph);
     if (this.activePane === 'piggyback') return this._renderPiggybackPane(settings);
     if (this.activePane === 'roadmap') return this._renderRoadmapPane();
@@ -681,6 +700,8 @@ export class SillyCorePanel {
     if (this.controlSubTab === 'storage') {
       const profiles = listConnectionProfiles();
       const diag = await getLorebookDiagnostics();
+      const chatId = this.getCurrentChatId();
+      const chatState = await storage.loadChatState(chatId);
       const curMaxTok = Number(settings.api?.maxTokens) || 4096;
       const curCtxBudget = Number(settings.api?.contextTokenBudget) || 6000;
       const presets = [2048, 4096, 8192, 16384, 32768];
@@ -719,13 +740,11 @@ export class SillyCorePanel {
           <p class="sc-card-desc">${esc(STORAGE_MODES[settings.storageMode]?.description || '')}</p>
         </div>
 
+        ${renderDualLanesCardHtml(settings, profiles)}
+
+        ${renderAutoScanSchedulerCardHtml(settings, chatState, chatId)}
+
         <div class="sc-card">
-          <h3 class="sc-card-title">แยกเลน API พื้นหลัง (Separate Cheap Lane)</h3>
-          <select class="sc-select" data-sc-change="lane-mode">
-            <option value="profile" ${settings.api?.laneMode === 'profile' ? 'selected' : ''}>ST Connection Profile (แนะนำ — ไม่รบกวนโมเดลหลัก)</option>
-            <option value="custom" ${settings.api?.laneMode === 'custom' ? 'selected' : ''}>Custom API URL + Key</option>
-            <option value="native" ${settings.api?.laneMode === 'native' ? 'selected' : ''}>Native ST Fallback</option>
-          </select>
           <div class="sc-card-desc">
             Profiles ใน ST: <strong class="sc-mono">${profiles.length}</strong> · Lorebook: <strong>${esc(diag.note)}</strong>
           </div>
@@ -748,29 +767,77 @@ export class SillyCorePanel {
 
     if (this.controlSubTab === 'inspector') {
       const inj = injector.getSnapshot();
+      const activeItems = inj.items || [];
+      const mutedItems = inj.mutedItems || [];
+      const combined = inj.combinedPreview || '';
       return `
         ${segBar}
         <div class="sc-card">
-          <div style="display:flex;justify-content:space-between;align-items:baseline">
-            <h3 class="sc-card-title">Unified Injection Inspector</h3>
-            <span class="sc-mono" style="font-size:12px;color:var(--sc-accent)">รวม ${inj.totalTokens} tokens</span>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+            <h3 class="sc-card-title">Live Prompt Inspector (จัดการบล็อกที่ส่งเข้า ST)</h3>
+            <span class="sc-mono" style="font-size:12px;color:var(--sc-accent)">
+              ส่งจริง ${inj.totalTokens}t${inj.mutedTokens ? ` · ปิดไว้ ${inj.mutedTokens}t` : ''}
+            </span>
           </div>
-          ${inj.items.length === 0
-            ? '<p class="sc-card-desc">ยังไม่มี Prompt ที่ฉีดเข้า ST ในขณะนี้ (0 tokens)</p>'
-            : inj.items
+          <p class="sc-card-desc">กด "ปิดรอบนี้" เพื่อกันบล็อกนั้นออกจากเทิร์นถัดไปทันที (ล้างใน ST จริง) หรือกด "ลบ" เพื่อเอาออกถาวรจนกว่าโมดูลจะเขียนใหม่</p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="sc-btn ${this.showCombinedPrompt ? 'sc-btn-primary' : ''}" style="min-height:30px;padding:3px 10px;font-size:11px" data-sc-action="inspector-toggle-combined" ${!combined ? 'disabled' : ''}>
+              <i class="fa-solid fa-eye"></i> ${this.showCombinedPrompt ? 'ซ่อน Prompt รวม' : 'ดู Prompt รวมทั้งหมดก่อนส่ง'}
+            </button>
+          </div>
+          ${this.showCombinedPrompt && combined
+            ? `<pre class="sc-pre" style="max-height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-word">${esc(combined)}</pre>`
+            : ''}
+          ${activeItems.length === 0
+            ? '<p class="sc-card-desc">ยังไม่มี Prompt ที่ส่งเข้า ST ในขณะนี้ (0 tokens)</p>'
+            : activeItems
                 .map(
                   (i) => `
-                <div style="display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--sc-border)">
-                  <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600">
-                    <span>${esc(i.label)}</span>
-                    <span class="sc-mono">${i.tokens}t</span>
+                <div style="display:flex;flex-direction:column;gap:6px;padding-top:9px;border-top:1px solid var(--sc-border)">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                    <div style="min-width:0;flex:1">
+                      <span style="font-size:12px;font-weight:700">${esc(i.label)}</span>
+                      <span class="sc-mono" style="font-size:10.5px;color:var(--sc-accent);margin-left:6px">${i.tokens}t</span>
+                      <div class="sc-mono" style="font-size:10px;color:var(--sc-text-muted)">${esc(i.slotKey)} · ${i.position === 0 ? 'System' : `In-Chat D${i.depth}`}</div>
+                    </div>
+                    <div style="display:flex;gap:5px;flex-shrink:0">
+                      <button type="button" class="sc-btn" style="min-height:26px;padding:2px 8px;font-size:10.5px" data-sc-action="inspector-mute" data-module="${esc(i.moduleId)}">ปิดรอบนี้</button>
+                      <button type="button" class="sc-icon-btn" style="width:26px;height:26px;color:var(--sc-danger)" data-sc-action="inspector-del" data-module="${esc(i.moduleId)}" title="ลบออก"><i class="fa-solid fa-trash" style="font-size:10px"></i></button>
+                    </div>
                   </div>
-                  <pre class="sc-pre">${esc(i.text)}</pre>
+                  <pre class="sc-pre" style="white-space:pre-wrap;word-break:break-word">${esc(i.text)}</pre>
                 </div>
               `
                 )
                 .join('')}
         </div>
+
+        ${mutedItems.length
+          ? `
+          <div class="sc-card" style="border-color:rgba(251,191,36,0.38)">
+            <div style="display:flex;justify-content:space-between;align-items:baseline">
+              <h3 class="sc-card-title" style="color:#fbbf24">บล็อกที่ปิดไว้ชั่วคราว (${mutedItems.length})</h3>
+              <span class="sc-mono" style="font-size:11px;color:#fbbf24">0t ส่งออก</span>
+            </div>
+            ${mutedItems
+              .map(
+                (i) => `
+              <div class="sc-row">
+                <div class="sc-row-info">
+                  <div class="sc-row-name" style="opacity:0.78">${esc(i.label)} <span class="sc-mono" style="font-size:10.5px;color:var(--sc-text-muted)">(${i.tokens}t)</span></div>
+                  <div class="sc-row-sub">ถูกกันออกจากเทิร์นถัดไปแล้ว</div>
+                </div>
+                <div style="display:flex;gap:5px;flex-shrink:0">
+                  <button type="button" class="sc-btn sc-btn-primary" style="min-height:26px;padding:2px 8px;font-size:10.5px" data-sc-action="inspector-unmute" data-module="${esc(i.moduleId)}">เปิดคืน</button>
+                  <button type="button" class="sc-icon-btn" style="width:26px;height:26px" data-sc-action="inspector-del" data-module="${esc(i.moduleId)}" title="ลบถาวร"><i class="fa-solid fa-trash" style="font-size:10px"></i></button>
+                </div>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+        `
+          : ''}
       `;
     }
 
@@ -1045,6 +1112,16 @@ export class SillyCorePanel {
     ) {
       return;
     }
+    if (
+      await handleLaneAndScanAction({
+        action,
+        dataset,
+        chatId: this.getCurrentChatId(),
+        render: () => this.render(),
+      })
+    ) {
+      return;
+    }
     if (action === 'close-panel') this.close();
     if (action === 'go-home') {
       this.activePane = 'home';
@@ -1064,6 +1141,22 @@ export class SillyCorePanel {
     }
     if (action === 'control-subtab' && dataset.subtab) {
       this.controlSubTab = dataset.subtab;
+      this.render();
+    }
+    if (action === 'inspector-toggle-combined') {
+      this.showCombinedPrompt = !this.showCombinedPrompt;
+      this.render();
+    }
+    if (action === 'inspector-mute' && dataset.module) {
+      injector.muteSlot(dataset.module, true);
+      this.render();
+    }
+    if (action === 'inspector-unmute' && dataset.module) {
+      injector.muteSlot(dataset.module, false);
+      this.render();
+    }
+    if (action === 'inspector-del' && dataset.module) {
+      injector.deleteSlot(dataset.module);
       this.render();
     }
     if (action === 'timeline-subtab' && dataset.subtab) {
@@ -1296,6 +1389,9 @@ export class SillyCorePanel {
       return;
     }
     if (await handlePhoneChange({ changeType, el, chatId: this.getCurrentChatId(), render: () => this.render() })) {
+      return;
+    }
+    if (handleLaneAndScanChange({ changeType, el, render: () => this.render() })) {
       return;
     }
     const settings = storage.getGlobalSettings();

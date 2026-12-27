@@ -6,6 +6,7 @@
 import { storage } from '../core/storage.js';
 import { EXECUTION_MODES } from '../core/modulesRegistry.js';
 import { eventBus } from '../core/eventBus.js';
+import { renderInlineAutoScanStripHtml } from './laneAndScanUi.js';
 import {
   REL_AXES,
   REL_PRESETS,
@@ -25,6 +26,17 @@ import {
   ensureRelationProfileShape,
   createRelationProfile,
   applyRelationDeltaWithGuard,
+  REL_LINK_TYPES,
+  REL_WEB_FILTERS,
+  getLinkTypeMeta,
+  upsertNpcLink,
+  removeNpcLink,
+  toggleNpcLinkPin,
+  clampRelWebPos,
+  computeRelationshipWebLayout,
+  buildRelationshipWebSvgHtml,
+  resolveActivePlayerLabel,
+  analyzeNpcLinksSeparateLane,
   buildRelationsBehavioralDirective,
   syncRelationsInjection,
   analyzeRelationsSeparateLane,
@@ -42,6 +54,14 @@ import {
   flattenLocationTree,
   filterVisibleLocationTree,
   buildVisualBlueprintSvgHtml,
+  buildNpcTokenMeta,
+  moveNpcToLocation,
+  toggleNpcPlacementLock,
+  getRoomDroppedItems,
+  dropItemInRoom,
+  pickUpRoomItem,
+  inferLocalNpcPlacements,
+  autoPlaceNpcsSeparateLane,
   wouldCreateLocationCycle,
   getLocationBreadcrumb,
   insertWorldActionToSTInput,
@@ -102,8 +122,18 @@ function getLatestAssistantMessage() {
 export function createPhase3State() {
   return {
     relations: {
-      subTab: 'mind', // 'mind' | 'milestones' | 'axes'
+      subTab: 'mind', // 'mind' | 'web' | 'milestones' | 'axes'
       selectedNpc: '',
+      webFilter: 'all',
+      webTypeFilter: '',
+      webViewMode: 'status', // 'status' | 'feelings'
+      webScanScope: 'recent', // 'recent' | 'first' | 'range' | 'all'
+      webScanCount: 20,
+      webScanStart: 1,
+      webScanEnd: 30,
+      selectedWebNodeId: '',
+      selectedWebEdgeId: '',
+      webLinkLoading: false,
       showCastSetup: false,
       castScanCandidates: [],
       castScanLoading: false,
@@ -119,7 +149,9 @@ export function createPhase3State() {
       mapViewMode: 'visual', // 'visual' | 'tree'
       collapsedLocIds: [],
       selectedMapNodeId: '',
+      selectedTokenName: '',
       mapZoom: 1,
+      autoPlaceLoading: false,
       bagOwner: 'all',
       editingContext: false,
       prefillParentId: '',
@@ -145,36 +177,54 @@ export function createPhase3State() {
 }
 
 /* ──────────────────────── 1. RELATIONS v3.6 (VN / OTOME BOND FOLIO + CAST MODE SCANNER) ──────────────────────── */
-function renderHeartCrestSvg(pct = 50, isSupporting = false) {
-  const safePct = Math.max(4, Math.min(100, Number(pct) || 0));
+function renderHeartCrestSvg(pct = 0, visualOrSupporting = false) {
+  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
   const fillY = 24 - (safePct / 100) * 20;
   const uid = `sc_hg_${Math.random().toString(36).slice(2, 7)}`;
-  if (isSupporting) {
+  const isObj = visualOrSupporting && typeof visualOrSupporting === 'object';
+  const color = isObj ? visualOrSupporting.color || '#94a3b8' : visualOrSupporting ? '#fbbf24' : '#f472b6';
+  const crest = isObj ? visualOrSupporting.crest || 'compass' : visualOrSupporting ? 'shield' : 'heart';
+
+  if (crest === 'alert') {
     return `
       <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0">
-        <defs>
-          <linearGradient id="${uid}" x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0%" stop-color="#f59e0b" />
-            <stop offset="100%" stop-color="#818cf8" />
-          </linearGradient>
-        </defs>
-        <path d="M12 2.5l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 16.5l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 2.5z" fill="url(#${uid})" fill-opacity="0.22" stroke="url(#${uid})" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M12 3L2.8 19.5h18.4L12 3z" fill="${color}" fill-opacity="0.16" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M12 9.5v4.5M12 16.5v.2" stroke="${color}" stroke-width="1.9" stroke-linecap="round" />
+      </svg>
+    `;
+  }
+  if (crest === 'shield') {
+    return `
+      <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0">
+        <path d="M12 2.5l7.5 3.1v5.8c0 4.8-3.2 8.7-7.5 10.1-4.3-1.4-7.5-5.3-7.5-10.1V5.6L12 2.5z" fill="${color}" fill-opacity="0.18" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M9.2 12l2 2 3.8-4" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    `;
+  }
+  if (crest === 'star') {
+    return `
+      <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0">
+        <path d="M12 2.5l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 16.5l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 2.5z" fill="${color}" fill-opacity="0.18" stroke="${color}" stroke-width="1.5" stroke-linejoin="round" />
+      </svg>
+    `;
+  }
+  if (crest === 'compass') {
+    return `
+      <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0">
+        <circle cx="12" cy="12" r="8.6" fill="${color}" fill-opacity="0.12" stroke="${color}" stroke-width="1.5" />
+        <polygon points="12,6.5 14.2,12 12,17.5 9.8,12" fill="${color}" fill-opacity="0.5" stroke="${color}" stroke-width="0.9" />
       </svg>
     `;
   }
   return `
     <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0">
       <defs>
-        <linearGradient id="${uid}_g" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0%" stop-color="#ec4899" />
-          <stop offset="100%" stop-color="#fb7185" />
-        </linearGradient>
         <clipPath id="${uid}_c">
           <rect x="0" y="${fillY.toFixed(1)}" width="24" height="24" />
         </clipPath>
       </defs>
-      <path d="M12 20.6l-1.35-1.23C5.4 14.62 2 11.53 2 7.75 2 4.66 4.42 2.25 7.5 2.25c1.74 0 3.41.81 4.5 2.09 1.09-1.28 2.76-2.09 4.5-2.09 3.08 0 5.5 2.41 5.5 5.5 0 3.78-3.4 6.87-8.65 11.63L12 20.6z" fill="rgba(244,114,182,0.14)" stroke="rgba(244,114,182,0.55)" stroke-width="1.4" />
-      <path d="M12 20.6l-1.35-1.23C5.4 14.62 2 11.53 2 7.75 2 4.66 4.42 2.25 7.5 2.25c1.74 0 3.41.81 4.5 2.09 1.09-1.28 2.76-2.09 4.5-2.09 3.08 0 5.5 2.41 5.5 5.5 0 3.78-3.4 6.87-8.65 11.63L12 20.6z" fill="url(#${uid}_g)" clip-path="url(#${uid}_c)" />
+      <path d="M12 20.6l-1.35-1.23C5.4 14.62 2 11.53 2 7.75 2 4.66 4.42 2.25 7.5 2.25c1.74 0 3.41.81 4.5 2.09 1.09-1.28 2.76-2.09 4.5-2.09 3.08 0 5.5 2.41 5.5 5.5 0 3.78-3.4 6.87-8.65 11.63L12 20.6z" fill="${color}" fill-opacity="0.14" stroke="${color}" stroke-opacity="0.6" stroke-width="1.4" />
+      <path d="M12 20.6l-1.35-1.23C5.4 14.62 2 11.53 2 7.75 2 4.66 4.42 2.25 7.5 2.25c1.74 0 3.41.81 4.5 2.09 1.09-1.28 2.76-2.09 4.5-2.09 3.08 0 5.5 2.41 5.5 5.5 0 3.78-3.4 6.87-8.65 11.63L12 20.6z" fill="${color}" clip-path="url(#${uid}_c)" />
     </svg>
   `;
 }
@@ -185,6 +235,7 @@ export async function renderRelationsPane(settings, chatId, p3) {
   const chatState = await storage.loadChatState(chatId);
   const castSetup = ensureCastSetupShape(chatState.castSetup);
   const rawNpcs = chatState.relations?.npcs || {};
+  const rawLinks = Array.isArray(chatState.relations?.links) ? chatState.relations.links : [];
   const names = Object.keys(rawNpcs);
 
   const rs = p3.relations;
@@ -192,7 +243,7 @@ export async function renderRelationsPane(settings, chatId, p3) {
     rs.selectedNpc = names[0] || '';
   }
   const active = rs.selectedNpc ? ensureRelationProfileShape(rawNpcs[rs.selectedNpc], rs.selectedNpc) : null;
-  const directive = buildRelationsBehavioralDirective(rawNpcs, rs.selectedNpc);
+  const directive = buildRelationsBehavioralDirective(rawNpcs, rs.selectedNpc, rawLinks);
   const currentCastModeMeta = STORY_CAST_MODES.find((m) => m.id === castSetup.mode) || STORY_CAST_MODES[0];
   const cardChar = detectPrimaryCardCharacter();
 
@@ -317,9 +368,10 @@ export async function renderRelationsPane(settings, chatId, p3) {
 
   const segBar = `
     <div class="sc-segbar">
-      <button type="button" class="sc-seg-btn ${rs.subTab === 'mind' ? 'is-active' : ''}" data-sc-action="rel-subtab" data-subtab="mind"><i class="fa-solid fa-heart"></i> สายใย &amp; อารมณ์</button>
-      <button type="button" class="sc-seg-btn ${rs.subTab === 'milestones' ? 'is-active' : ''}" data-sc-action="rel-subtab" data-subtab="milestones"><i class="fa-solid fa-bookmark"></i> หมุด &amp; บันทึก</button>
-      <button type="button" class="sc-seg-btn ${rs.subTab === 'axes' ? 'is-active' : ''}" data-sc-action="rel-subtab" data-subtab="axes"><i class="fa-solid fa-sliders"></i> ปรับแกน &amp; ตั้งค่า</button>
+      <button type="button" class="sc-seg-btn ${rs.subTab === 'mind' ? 'is-active' : ''}" data-sc-action="rel-subtab" data-subtab="mind"><i class="fa-solid fa-heart"></i> สายใย</button>
+      <button type="button" class="sc-seg-btn ${rs.subTab === 'web' ? 'is-active' : ''}" data-sc-action="rel-subtab" data-subtab="web"><i class="fa-solid fa-diagram-project"></i> ใยสัมพันธ์</button>
+      <button type="button" class="sc-seg-btn ${rs.subTab === 'milestones' ? 'is-active' : ''}" data-sc-action="rel-subtab" data-subtab="milestones"><i class="fa-solid fa-bookmark"></i> หมุด</button>
+      <button type="button" class="sc-seg-btn ${rs.subTab === 'axes' ? 'is-active' : ''}" data-sc-action="rel-subtab" data-subtab="axes"><i class="fa-solid fa-sliders"></i> แกน</button>
     </div>
   `;
 
@@ -368,9 +420,10 @@ export async function renderRelationsPane(settings, chatId, p3) {
           .join('')
       : '<p class="sc-card-desc">ยังไม่มีอารมณ์ชั่วคราวที่ค้างอยู่ — กด "+ เพิ่มอารมณ์" หรือให้ AI วิเคราะห์หลังจบเทิร์น</p>';
 
+    const relAutoStrip = renderInlineAutoScanStripHtml({ taskId: 'relations', settings, chatState, chatId });
     return `
-      ${topHeader}${castWizardHtml}${segBar}${statusHtml}
-      <div class="sc-vn-hero aura-${visual.aura}">
+      ${topHeader}${castWizardHtml}${segBar}${relAutoStrip}${statusHtml}
+      <div class="sc-vn-hero aura-${visual.aura}" style="--sc-bond-color:${visual.color}">
         <div style="display:flex;align-items:center;gap:12px">
           <div class="sc-vn-portrait ${visual.isSupporting ? 'is-support' : ''}">
             <div class="sc-vn-portrait-inner">${esc(initial)}</div>
@@ -378,19 +431,20 @@ export async function renderRelationsPane(settings, chatId, p3) {
           <div style="min-width:0;flex:1">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               <span style="font-size:18px;font-weight:800;letter-spacing:-0.01em">${esc(active.name)}</span>
-              <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(244,114,182,0.16);color:#f9a8d4;font-weight:700">${active.role === 'supporting' ? 'ตัวละครสมทบ' : 'สายความรัก'}</span>
+              <span style="font-size:10.5px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb, ${visual.color} 18%, transparent);color:${visual.color};border:1px solid color-mix(in srgb, ${visual.color} 38%, transparent);font-weight:700">${esc(visual.stateTag)}</span>
+              <span style="font-size:10px;padding:2px 7px;border-radius:999px;background:rgba(148,163,184,0.14);color:var(--sc-text-muted);font-weight:600">${active.role === 'supporting' ? 'ตัวละครสมทบ' : visual.isRomanticActive ? '♥ สายความรัก' : 'จีบได้'}</span>
             </div>
-            <div style="font-size:12.5px;font-weight:700;margin-top:2px;color:var(--sc-accent)">${esc(stage.current.label)} <span style="font-weight:500;color:var(--sc-text-muted)">· ${esc(active.mood)}</span></div>
+            <div style="font-size:12.5px;font-weight:700;margin-top:2px;color:${visual.color}">${esc(stage.current.label)} <span style="font-weight:500;color:var(--sc-text-muted)">· ${esc(active.mood)}</span></div>
             <div style="font-size:11px;color:var(--sc-text-muted);margin-top:1px">${esc(visual.auraLabel)}</div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:center;gap:1px">
-            ${renderHeartCrestSvg(visual.heartPct, visual.isSupporting)}
-            <span class="sc-mono" style="font-size:11px;font-weight:800;color:${visual.isSupporting ? '#fbbf24' : '#f472b6'}">${stage.progressPct}%</span>
+            ${renderHeartCrestSvg(visual.heartPct, visual)}
+            <span class="sc-mono" style="font-size:11px;font-weight:800;color:${visual.color}">${visual.heartPct}%</span>
           </div>
         </div>
 
         <div class="sc-vn-whisper">
-          <div style="font-size:10.5px;font-style:normal;font-weight:700;color:#f472b6;margin-bottom:2px">เสียงในใจของ${esc(active.name)}</div>
+          <div style="font-size:10.5px;font-style:normal;font-weight:700;color:${visual.color};margin-bottom:2px">เสียงในใจของ${esc(active.name)} (ฝั่งตัวละคร → คุณ)</div>
           &ldquo;${esc(whisperQuote)}&rdquo;
         </div>
 
@@ -399,7 +453,7 @@ export async function renderRelationsPane(settings, chatId, p3) {
             <span style="color:var(--sc-text-muted)">ความคืบหน้าสายสัมพันธ์</span>
             <span style="font-weight:700">${stage.next ? `ก้าวสู่: ${esc(stage.next.label)}` : 'ผูกพันระดับสูงสุด'}</span>
           </div>
-          <div class="sc-progress-track"><div class="sc-progress-fill" style="width:${stage.progressPct}%;background:linear-gradient(90deg,#f472b6,var(--sc-accent))"></div></div>
+          <div class="sc-progress-track"><div class="sc-progress-fill" style="width:${stage.progressPct}%;background:${visual.color}"></div></div>
         </div>
 
         <div class="sc-vn-meter-grid">
@@ -418,7 +472,7 @@ export async function renderRelationsPane(settings, chatId, p3) {
         </div>
 
         <div class="sc-behavior-box">
-          <strong style="color:var(--sc-accent)">บุคลิกและท่าทีต่อคุณตอนนี้:</strong> ${esc(stage.current.behavior)}
+          <strong style="color:${visual.color}">บุคลิกและท่าทีต่อคุณตอนนี้:</strong> ${esc(stage.current.behavior)}
         </div>
 
         <button type="button" class="sc-btn sc-btn-primary" data-sc-action="rel-analyze-ai" ${rs.loading ? 'disabled' : ''}>
@@ -451,6 +505,213 @@ export async function renderRelationsPane(settings, chatId, p3) {
         ` : ''}
         ${moodsHtml}
       </div>
+    `;
+  }
+
+  if (rs.subTab === 'web') {
+    const rawPositions = chatState.relations?.webPositions && typeof chatState.relations.webPositions === 'object'
+      ? chatState.relations.webPositions
+      : {};
+    const viewMode = rs.webViewMode === 'feelings' ? 'feelings' : 'status';
+    const scanScope = ['recent', 'first', 'range', 'all'].includes(rs.webScanScope) ? rs.webScanScope : 'recent';
+    const playerLabel = resolveActivePlayerLabel();
+    const webLayout = computeRelationshipWebLayout(rawNpcs, rawLinks, {
+      filter: rs.webFilter || 'all',
+      typeFilter: rs.webTypeFilter || '',
+      viewMode,
+      customPositions: rawPositions,
+      playerLabel,
+    });
+    const selEdge = rs.selectedWebEdgeId ? webLayout.edges.find((e) => e.id === rs.selectedWebEdgeId) : null;
+    const selNode = rs.selectedWebNodeId ? webLayout.nodes.find((n) => n.id === rs.selectedWebNodeId) : null;
+    const selNpcLink = selEdge?.kind === 'npc' && selEdge.linkId
+      ? rawLinks.find((l) => l.id === selEdge.linkId) || null
+      : null;
+
+    const filterChips = REL_WEB_FILTERS.map(
+      (f) => `<button type="button" class="sc-filter-btn ${(rs.webFilter || 'all') === f.id && !rs.webTypeFilter ? 'is-active' : ''}" data-sc-action="rel-web-filter" data-filter="${f.id}">${esc(f.label)}</button>`
+    ).join('');
+    const legendHtml = REL_LINK_TYPES.map((lt) => {
+      const isAct = rs.webTypeFilter === lt.id;
+      return `
+        <button type="button" class="sc-rw-legend-btn ${isAct ? 'is-active' : ''}" data-sc-action="rel-web-type-filter" data-type="${lt.id}" style="--sc-lt-color:${lt.color}" title="แตะเพื่อเน้นเฉพาะ ${esc(lt.label)}">
+          <svg width="20" height="8" aria-hidden="true">
+            <path d="M1 4 L19 4" fill="none" stroke="${lt.color}" stroke-width="2" stroke-linecap="round" stroke-dasharray="${lt.dashed ? '4 3' : 'none'}" />
+          </svg>
+          <span>${esc(lt.short)}</span>
+        </button>
+      `;
+    }).join('');
+
+    const renderFeelingPairHtml = (fromA, toB, fAB, fBA) => {
+      if (!fAB && !fBA) return '';
+      const renderSide = (src, dst, f) => {
+        if (!f) return '';
+        const fm = getLinkTypeMeta(f.type);
+        return `
+          <div style="padding:7px 9px;border-radius:9px;border:1px solid color-mix(in srgb, ${fm.color} 35%, transparent);background:color-mix(in srgb, ${fm.color} 10%, transparent)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+              <strong style="font-size:11.5px;color:${fm.color}">${esc(src)} → ${esc(dst)} · ${esc(f.label || fm.short)}</strong>
+              <span class="sc-mono" style="font-size:10.5px;color:var(--sc-text-muted)">${f.strength >= 0 ? `+${f.strength}` : f.strength}</span>
+            </div>
+            ${f.note ? `<div class="sc-rw-detail-full" style="margin-top:3px">${esc(f.note)}</div>` : ''}
+          </div>
+        `;
+      };
+      return `<div style="display:flex;flex-direction:column;gap:5px;margin-top:6px">${renderSide(fromA, toB, fAB)}${renderSide(toB, fromA, fBA)}</div>`;
+    };
+
+    const inspectorHtml = selEdge
+      ? `
+        <div class="sc-rw-inspector">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+            <div style="min-width:0;flex:1">
+              <div style="font-size:11px;font-weight:700;color:${selEdge.color}">
+                ${esc(selEdge.typeLabel)} · ${selEdge.kind === 'npc' ? (selEdge.directed ? 'ความรู้สึกฝั่งเดียว' : 'NPC ↔ NPC') : `ทิศทางเดียว (NPC → ${esc(playerLabel)})`}${selNpcLink?.pinned ? ' · ปักหมุดล็อค (AI ไม่ทับ)' : ''}
+              </div>
+              <div style="font-size:14px;font-weight:800;margin-top:1px">${esc(selEdge.fromName)} ${selEdge.directed || selEdge.kind === 'player' ? '→' : '↔'} ${esc(selEdge.toName)}</div>
+            </div>
+            ${selEdge.kind === 'npc' && selEdge.linkId
+              ? `<div style="display:flex;gap:5px;flex-shrink:0">
+                  <button type="button" class="sc-icon-btn" style="width:30px;height:30px;${selNpcLink?.pinned ? 'border-color:var(--sc-accent);color:var(--sc-accent)' : ''}" data-sc-action="rel-link-pin" data-id="${esc(selEdge.linkId)}" title="${selNpcLink?.pinned ? 'ปลดล็อคเส้นสัมพันธ์' : 'ปักหมุดล็อคไม่ให้ AI สแกนทับ'}"><i class="fa-solid fa-thumbtack" style="font-size:11px"></i></button>
+                  <button type="button" class="sc-icon-btn" style="width:30px;height:30px" data-sc-action="rel-link-del" data-id="${esc(selEdge.linkId)}" title="ลบเส้นสัมพันธ์"><i class="fa-solid fa-trash" style="font-size:11px"></i></button>
+                </div>`
+              : ''}
+          </div>
+          <div class="sc-rw-detail-full" style="margin-top:4px">
+            <strong>${esc(selEdge.label)}</strong>${selEdge.note ? ` — ${esc(selEdge.note)}` : ''} · น้ำหนัก <strong class="sc-mono">${selEdge.strength}</strong>
+          </div>
+          ${selNpcLink ? renderFeelingPairHtml(selNpcLink.from, selNpcLink.to, selNpcLink.feelingAB, selNpcLink.feelingBA) : ''}
+        </div>
+      `
+      : selNode
+        ? `
+          <div class="sc-rw-inspector">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <div style="min-width:0;flex:1">
+                <div style="font-size:11px;font-weight:700;color:${selNode.color}">${esc(selNode.stageLabel)} · ${esc(selNode.mood)}</div>
+                <div style="font-size:14px;font-weight:800">${esc(selNode.name)} <span class="sc-mono" style="font-size:11px;color:var(--sc-text-muted)">(${selNode.progressPct}%)</span></div>
+              </div>
+              <button type="button" class="sc-btn sc-btn-primary" style="min-height:30px;padding:4px 10px;font-size:11.5px;flex-shrink:0" data-sc-action="rel-web-open-npc" data-name="${esc(selNode.name)}">ดูจิตใจ</button>
+            </div>
+            <div class="sc-rw-detail-full" style="margin-top:3px">สนิท <strong class="sc-mono">${selNode.axes.intimacy}</strong> · โรแมนติก <strong class="sc-mono">${selNode.role === 'supporting' ? 'ล็อค' : selNode.axes.romance}</strong> · ไว้ใจ <strong class="sc-mono">${selNode.axes.trust}</strong></div>
+            ${rawNpcs[selNode.name]?.lastThought ? `<div class="sc-rw-detail-full" style="margin-top:4px;font-style:italic">เสียงในใจต่อคุณ: &ldquo;${esc(rawNpcs[selNode.name].lastThought)}&rdquo;</div>` : ''}
+          </div>
+        `
+        : `<div class="sc-rw-inspector" style="font-size:11.5px;color:var(--sc-text-muted);line-height:1.45">แตะตัวละครหรือเส้นเพื่ออ่านคำอธิบายฉบับเต็ม · ลากวงกลมตัวละครจัดตำแหน่งเองได้ (บันทึกอัตโนมัติ 0 API) · เส้นเข้าหา ${esc(playerLabel)} แสดงความรู้สึกฝั่งตัวละคร → ${esc(playerLabel)}</div>`;
+
+    const linksListHtml = rawLinks.length
+      ? rawLinks
+          .map((lnk) => {
+            const meta = getLinkTypeMeta(lnk.type);
+            return `
+              <div style="border:1px solid ${lnk.pinned ? 'color-mix(in srgb, var(--sc-accent) 48%, var(--sc-border))' : 'var(--sc-border)'};border-radius:11px;padding:10px 11px;background:var(--sc-surface-alt);display:flex;flex-direction:column;gap:4px">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                  <div style="min-width:0;flex:1">
+                    <div style="font-size:13px;font-weight:800;line-height:1.35">${esc(lnk.from)} ↔ ${esc(lnk.to)} <span style="font-size:11px;font-weight:700;color:${meta.color}">· ${esc(lnk.label || meta.short)}</span></div>
+                    <div style="font-size:11px;color:var(--sc-text-muted);margin-top:2px">${esc(meta.label)} · น้ำหนัก <strong class="sc-mono">${lnk.strength}</strong>${lnk.pinned ? ' · <span style="color:var(--sc-accent);font-weight:700">ปักหมุดล็อค</span>' : ''}</div>
+                  </div>
+                  <div style="display:flex;gap:5px;flex-shrink:0">
+                    <button type="button" class="sc-icon-btn" style="width:30px;height:30px;${lnk.pinned ? 'border-color:var(--sc-accent);color:var(--sc-accent)' : ''}" data-sc-action="rel-link-pin" data-id="${esc(lnk.id)}" title="${lnk.pinned ? 'ปลดล็อคเส้นสัมพันธ์' : 'ปักหมุดล็อคไม่ให้ AI สแกนทับ'}"><i class="fa-solid fa-thumbtack" style="font-size:11px"></i></button>
+                    <button type="button" class="sc-icon-btn" style="width:30px;height:30px" data-sc-action="rel-link-del" data-id="${esc(lnk.id)}" title="ลบเส้นสัมพันธ์"><i class="fa-solid fa-trash" style="font-size:11px"></i></button>
+                  </div>
+                </div>
+                ${lnk.note ? `<div class="sc-rw-detail-full" style="margin-top:2px">${esc(lnk.note)}</div>` : ''}
+                ${renderFeelingPairHtml(lnk.from, lnk.to, lnk.feelingAB, lnk.feelingBA)}
+              </div>
+            `;
+          })
+          .join('')
+      : '<p class="sc-card-desc">ยังไม่มีเส้นเชื่อมระหว่างตัวละคร NPC ด้วยกัน — เลือกขอบเขตแชทแล้วกด "AI สแกนใย" ด้านบนได้เลย</p>';
+
+    const scanScopeBarHtml = names.length >= 2
+      ? `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--sc-border);background:var(--sc-surface-alt)">
+          <select class="sc-select-compact" style="min-height:30px;font-size:11px" data-sc-change="rel-web-scan-scope">
+            <option value="recent" ${scanScope === 'recent' ? 'selected' : ''}>อ่าน N ข้อความล่าสุด</option>
+            <option value="first" ${scanScope === 'first' ? 'selected' : ''}>อ่าน N ข้อความแรก</option>
+            <option value="range" ${scanScope === 'range' ? 'selected' : ''}>ช่วงข้อความ X–Y</option>
+            <option value="all" ${scanScope === 'all' ? 'selected' : ''}>สแกนทั้งแชท (สุ่มครอบคลุม)</option>
+          </select>
+          ${scanScope === 'recent' || scanScope === 'first' ? `
+            <input class="sc-input" type="number" min="3" max="200" value="${Number(rs.webScanCount) || 20}" style="width:68px;min-height:30px;padding:3px 7px;font-size:11px" data-sc-change="rel-web-scan-count" title="จำนวนข้อความ" />
+          ` : ''}
+          ${scanScope === 'range' ? `
+            <input class="sc-input" type="number" min="1" max="5000" value="${Number(rs.webScanStart) || 1}" style="width:60px;min-height:30px;padding:3px 6px;font-size:11px" data-sc-change="rel-web-scan-start" title="เริ่มที่ข้อความ" />
+            <span style="font-size:11px;color:var(--sc-text-muted)">–</span>
+            <input class="sc-input" type="number" min="1" max="5000" value="${Number(rs.webScanEnd) || 30}" style="width:60px;min-height:30px;padding:3px 6px;font-size:11px" data-sc-change="rel-web-scan-end" title="ถึงข้อความ" />
+          ` : ''}
+          <button type="button" class="sc-btn sc-btn-primary" style="min-height:30px;padding:3px 10px;font-size:11px;margin-left:auto" data-sc-action="rel-analyze-links-ai" ${rs.webLinkLoading ? 'disabled' : ''}>
+            <i class="fa-solid fa-wand-magic-sparkles"></i> ${rs.webLinkLoading ? 'กำลังสแกน...' : 'AI สแกนใย'}
+          </button>
+        </div>
+      `
+      : '';
+
+    const relWebAutoStrip = renderInlineAutoScanStripHtml({ taskId: 'relations_web', settings, chatState, chatId });
+    return `
+      ${topHeader}${castWizardHtml}${segBar}${relWebAutoStrip}${statusHtml}
+      <div class="sc-rw-frame">
+        <div class="sc-rw-toolbar">
+          <span style="font-weight:700">ใยสัมพันธ์ <span class="sc-mono" style="color:var(--sc-accent)">0 API</span> · <span class="sc-mono" style="font-weight:500;color:var(--sc-text-muted)">${names.length} ตัว / ${rawLinks.length} เส้น</span></span>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+            <button type="button" class="sc-btn" style="min-height:28px;padding:3px 9px;font-size:11px" data-sc-action="rel-web-reset-pos" ${webLayout.hasCustomPositions ? '' : 'disabled'} title="รีเซ็ตตำแหน่งวงกลมกลับผังวงกลมตั้งต้น"><i class="fa-solid fa-rotate-left"></i> รีเซ็ตผัง</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 10px 0">
+          <button type="button" class="sc-btn ${viewMode === 'status' ? 'sc-btn-primary' : ''}" style="min-height:30px;font-size:11px;justify-content:center" data-sc-action="rel-web-view-mode" data-mode="status">สถานะความสัมพันธ์ (A ↔ B)</button>
+          <button type="button" class="sc-btn ${viewMode === 'feelings' ? 'sc-btn-primary' : ''}" style="min-height:30px;font-size:11px;justify-content:center" data-sc-action="rel-web-view-mode" data-mode="feelings">ความรู้สึกสองฝั่ง (A → B)</button>
+        </div>
+        ${scanScopeBarHtml}
+        <div class="sc-filter-strip" style="padding:8px 10px 2px">${filterChips}</div>
+        <div class="sc-rw-canvas">
+          ${buildRelationshipWebSvgHtml(rawNpcs, rawLinks, {
+            filter: rs.webFilter || 'all',
+            typeFilter: rs.webTypeFilter || '',
+            viewMode,
+            customPositions: rawPositions,
+            selectedNodeId: rs.selectedWebNodeId || '',
+            selectedEdgeId: rs.selectedWebEdgeId || '',
+            playerLabel,
+          })}
+        </div>
+        <div class="sc-rw-legend">
+          ${legendHtml}
+          ${rs.webTypeFilter ? `<button type="button" class="sc-rw-legend-btn" data-sc-action="rel-web-type-filter" data-type="">ล้างตัวกรองสี</button>` : ''}
+        </div>
+        ${inspectorHtml}
+      </div>
+
+      ${names.length >= 2 ? `
+        <div class="sc-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <h3 class="sc-card-title">สายสัมพันธ์ระหว่าง NPC ↔ NPC (${rawLinks.length})</h3>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">${linksListHtml}</div>
+          <details style="margin-top:8px;border-top:1px solid var(--sc-border);padding-top:8px">
+            <summary style="font-size:12px;font-weight:700;cursor:pointer;color:var(--sc-text-muted)">+ เพิ่มหรือแก้ไขเส้น NPC ↔ NPC ด้วยตัวเอง</summary>
+            <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <select id="sc-link-from" class="sc-select">
+                  ${names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}
+                </select>
+                <select id="sc-link-to" class="sc-select">
+                  ${names.map((n, i) => `<option value="${esc(n)}" ${i === 1 ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+                </select>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <select id="sc-link-type" class="sc-select">
+                  ${REL_LINK_TYPES.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}
+                </select>
+                <input id="sc-link-strength" class="sc-input" type="number" min="-100" max="100" value="55" placeholder="น้ำหนัก (-100 ถึง 100)" />
+              </div>
+              <input id="sc-link-label" class="sc-input" placeholder="คำจำกัดความสั้นๆ เช่น หุ้นส่วนลับ, พี่สาวที่ไว้ใจ, คู่แข่ง..." />
+              <textarea id="sc-link-note" class="sc-textarea" style="min-height:56px;font-family:inherit" placeholder="รายละเอียดเพิ่มเติม (ไม่บังคับ — แสดงครบไม่ตัดข้อความ)"></textarea>
+              <button type="button" class="sc-btn sc-btn-primary" data-sc-action="rel-link-add">เชื่อมสายสัมพันธ์ NPC ↔ NPC</button>
+            </div>
+          </details>
+        </div>
+      ` : '<div class="sc-card"><p class="sc-card-desc">เพิ่มตัวละครอย่างน้อย 2 คนเพื่อสร้างเส้นเชื่อม NPC ↔ NPC บนผังใยสัมพันธ์</p></div>'}
     `;
   }
 
@@ -633,6 +894,7 @@ export async function renderWorldPane(settings, chatId, p3) {
           ${WORLD_SCAN_DEPTHS.map((d) => `<option value="${d}" ${worldCfg.scanDepth === d ? 'selected' : ''}>สแกน ${d} แชท</option>`).join('')}
         </select>
       </div>
+      ${renderInlineAutoScanStripHtml({ taskId: 'world', settings, chatState, chatId })}
     </div>
   `;
 
@@ -888,10 +1150,23 @@ export async function renderWorldPane(settings, chatId, p3) {
         .join('')
     : '<p class="sc-card-desc">ยังไม่มีสถานที่ในแผนที่ — เพิ่มด้านล่างหรือกดสแกนฉากล่าสุด (AI)</p>';
 
+  const knownCastNames = Object.keys(chatState.relations?.npcs || {});
+  const placedNamesSet = new Set(w.locations.flatMap((l) => (Array.isArray(l.present) ? l.present : [])));
+  const unplacedCast = knownCastNames.filter((n) => !placedNamesSet.has(n));
+  const selectedTokens = Array.isArray(selectedLoc?.present) ? selectedLoc.present.filter(Boolean) : [];
+  const otherLocOptions = w.locations
+    .filter((l) => l.id !== selectedLoc?.id)
+    .map((l) => `<option value="${esc(l.id)}">ย้ายไป: ${esc(l.name)}</option>`)
+    .join('');
+
+  const lockedNpcSet = new Set(Array.isArray(w.lockedNpcPositions) ? w.lockedNpcPositions : []);
+  const selectedRoomDropped = selectedLoc ? getRoomDroppedItems(w, selectedLoc.id) : [];
+  const bagDropCandidates = w.inventory.filter((i) => i.kind === 'item' && !i.locationId);
+
   const visualMapHtml = `
     <div class="sc-bp-frame">
       <div class="sc-bp-toolbar">
-        <span style="color:var(--sc-text-muted)">แตะที่ห้องเพื่อดูรายละเอียด / ย้ายฉาก · ฟรี 0 API</span>
+        <span style="color:var(--sc-text-muted)">แตะห้องหรือเหรียญ NPC · ฟรี 0 API</span>
         <div style="display:flex;align-items:center;gap:4px">
           <button type="button" class="sc-btn" style="min-height:28px;padding:2px 8px;font-size:11.5px" data-sc-action="world-map-zoom" data-dir="out">−</button>
           <span class="sc-mono" style="font-size:11px;min-width:36px;text-align:center">${zoomPct}%</span>
@@ -899,12 +1174,36 @@ export async function renderWorldPane(settings, chatId, p3) {
           <button type="button" class="sc-btn" style="min-height:28px;padding:2px 8px;font-size:11px" data-sc-action="world-map-zoom" data-dir="reset">รีเซ็ต</button>
         </div>
       </div>
+      <div class="sc-bp-toolbar" style="border-top:none;background:color-mix(in srgb, var(--sc-surface) 60%, var(--sc-card))">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11.5px;font-weight:700">
+          <input type="checkbox" data-sc-change="world-autoplace-mode" ${w.autoPlaceMode !== 'manual' ? 'checked' : ''} style="width:15px;height:15px;accent-color:var(--sc-accent)" />
+          <span>ให้ AI จัดวาง NPC อัตโนมัติ</span>
+        </label>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button type="button" class="sc-btn" style="min-height:28px;padding:2px 9px;font-size:11px" data-sc-action="world-autoplace-local">จัดวางด่วน (0 API)</button>
+          <button type="button" class="sc-btn sc-btn-primary" style="min-height:28px;padding:2px 9px;font-size:11px" data-sc-action="world-autoplace-ai" ${ws.autoPlaceLoading ? 'disabled' : ''}>
+            <i class="fa-solid fa-wand-magic-sparkles"></i> ${ws.autoPlaceLoading ? 'กำลังจัดวาง...' : 'AI จัดวาง NPC'}
+          </button>
+        </div>
+      </div>
+      ${unplacedCast.length ? `
+        <div style="display:flex;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--sc-border);flex-wrap:wrap;font-size:11px">
+          <span style="color:var(--sc-text-muted)">ยังไม่วางบนแผนที่:</span>
+          ${unplacedCast
+            .map((name) => {
+              const tk = buildNpcTokenMeta(name);
+              return `<button type="button" class="sc-bp-token-pill" style="cursor:pointer" data-sc-action="world-place-here" data-name="${esc(name)}" data-loc="${esc(selectedLoc?.id || w.currentLocationId)}"><span class="sc-bp-token-dot" style="background:${tk.color}">${esc(tk.initial)}</span><span>+ ${esc(name)}</span></button>`;
+            })
+            .join('')}
+        </div>
+      ` : ''}
       <div class="sc-bp-viewport">
         <div class="sc-bp-canvas-wrap" style="transform:scale(${ws.mapZoom || 1})">
           ${buildVisualBlueprintSvgHtml(w.locations, {
             collapsedIds: ws.collapsedLocIds || [],
             currentLocationId: w.currentLocationId,
             selectedId,
+            inventory: w.inventory,
           })}
         </div>
       </div>
@@ -915,9 +1214,68 @@ export async function renderWorldPane(settings, chatId, p3) {
               <div style="font-size:11px;color:var(--sc-accent);font-weight:700">${esc(getLocationBreadcrumb(w.locations, selectedLoc.id) || selectedLoc.name)}</div>
               <div style="font-size:14px;font-weight:800;margin-top:2px">${esc(selectedLoc.name)} ${selectedLoc.id === w.currentLocationId ? '· ★ อยู่ที่นี่' : ''}</div>
               ${selectedLoc.description ? `<div class="sc-card-desc" style="margin-top:2px">${esc(selectedLoc.description)}</div>` : ''}
-              ${selectedLoc.present?.length ? `<div style="font-size:11px;color:var(--sc-text-muted);margin-top:3px"><i class="fa-solid fa-users" style="margin-right:4px"></i>${esc(selectedLoc.present.join(' · '))}</div>` : ''}
             </div>
             <button type="button" class="sc-icon-btn" style="width:32px;height:32px;${selectedLoc.pinned ? 'border-color:var(--sc-accent);color:var(--sc-accent)' : ''}" data-sc-action="world-loc-pin" data-id="${esc(selectedLoc.id)}" title="ปักหมุด"><i class="fa-solid fa-thumbtack" style="font-size:11px"></i></button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;padding-top:4px;border-top:1px solid var(--sc-border)">
+            <div style="font-size:11px;font-weight:700;color:var(--sc-text-muted)">ตัวละครในห้องนี้ (${selectedTokens.length}) · แตะแม่กุญแจเพื่อล็อคไม่ให้ AI ย้าย</div>
+            ${selectedTokens.length
+              ? `<div class="sc-bp-token-strip">
+                  ${selectedTokens
+                    .map((name) => {
+                      const tk = buildNpcTokenMeta(name);
+                      const isPicked = ws.selectedTokenName === name;
+                      const isLocked = lockedNpcSet.has(name);
+                      return `
+                        <div class="sc-bp-token-pill" style="${isPicked || isLocked ? 'border-color:var(--sc-accent)' : ''}">
+                          <span class="sc-bp-token-dot" style="background:${tk.color}">${esc(tk.initial)}</span>
+                          <span>${esc(name)}</span>
+                          <button type="button" class="sc-icon-btn" style="width:22px;height:22px;border-radius:6px;${isLocked ? 'border-color:var(--sc-accent);color:var(--sc-accent)' : ''}" data-sc-action="world-npc-lock-toggle" data-name="${esc(name)}" title="${isLocked ? 'ปลดล็อคตำแหน่ง NPC' : 'ล็อคตำแหน่ง NPC นี้ไม่ให้ AI สแกนย้าย'}">
+                            <i class="fa-solid ${isLocked ? 'fa-lock' : 'fa-lock-open'}" style="font-size:9.5px"></i>
+                          </button>
+                          <select class="sc-select-compact" style="min-height:22px;padding:0 4px;font-size:10.5px" data-sc-change="world-move-token" data-name="${esc(name)}">
+                            <option value="">ย้าย…</option>
+                            ${otherLocOptions}
+                            <option value="__unplaced__">นำออก</option>
+                          </select>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>`
+              : '<div style="font-size:11px;color:var(--sc-text-muted)">ยังไม่มีตัวละครในห้องนี้ — กด + จากแถบด้านบนหรือให้ AI จัดวาง</div>'}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--sc-border)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+              <div style="font-size:11px;font-weight:700;color:var(--sc-text-muted)">สิ่งของที่วางทิ้งไว้ในห้องนี้ (${selectedRoomDropped.length})</div>
+            </div>
+            ${selectedRoomDropped.length
+              ? `<div style="display:flex;flex-direction:column;gap:5px">
+                  ${selectedRoomDropped
+                    .map(
+                      (item) => `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:9px;border:1px solid var(--sc-border);background:var(--sc-surface-alt)">
+                      <div style="min-width:0;flex:1">
+                        <div style="font-size:12px;font-weight:700">${esc(item.name)}${item.qty > 1 ? ` <span class="sc-mono" style="color:var(--sc-accent)">×${item.qty}</span>` : ''}</div>
+                        ${item.description ? `<div style="font-size:10.5px;color:var(--sc-text-muted)">${esc(item.description)}</div>` : ''}
+                      </div>
+                      <button type="button" class="sc-btn" style="min-height:26px;padding:2px 8px;font-size:10.5px;white-space:nowrap" data-sc-action="world-item-pickup" data-id="${esc(item.id)}">เก็บเข้ากระเป๋า</button>
+                    </div>
+                  `
+                    )
+                    .join('')}
+                </div>`
+              : '<div style="font-size:11px;color:var(--sc-text-muted)">ยังไม่มีสิ่งของวางทิ้งไว้ในห้องนี้</div>'}
+            ${bagDropCandidates.length ? `
+              <select class="sc-select-compact" style="min-height:30px;font-size:11px" data-sc-change="world-item-drop-existing" data-loc="${esc(selectedLoc.id)}">
+                <option value="">+ วางของจากกระเป๋าลงในห้องนี้…</option>
+                ${bagDropCandidates.map((it) => `<option value="${esc(it.id)}">${esc(it.name)} (${esc(it.owner || 'ฉากกลาง')}${it.qty > 1 ? ` ×${it.qty}` : ''})</option>`).join('')}
+              </select>
+            ` : ''}
+            <div style="display:flex;gap:6px">
+              <input id="sc-world-room-drop-name" class="sc-input" style="flex:1;min-height:32px;font-size:11.5px" placeholder="วางสิ่งของใหม่ลงห้องนี้ เช่น กุญแจสำรอง, จดหมาย..." />
+              <button type="button" class="sc-btn" style="min-height:32px;padding:3px 10px;font-size:11px;white-space:nowrap" data-sc-action="world-item-drop-new" data-loc="${esc(selectedLoc.id)}">วางลงห้อง</button>
+            </div>
           </div>
           <div class="sc-actions-row">
             ${selectedLoc.id === w.currentLocationId
@@ -1040,12 +1398,18 @@ export async function renderWorldPane(settings, chatId, p3) {
 }
 
 /* ──────────────────────── 3. PROSE v2 (FRESHNESS HERO + LOCAL THAI HEAT + DIFF) ──────────────────────── */
-export function renderProsePane(settings, p3) {
+export async function renderProsePane(settings, chatIdOrP3, maybeP3) {
+  const chatId = typeof chatIdOrP3 === 'string' ? chatIdOrP3 : 'default';
+  const p3 = typeof chatIdOrP3 === 'string' ? maybeP3 : chatIdOrP3;
   const modSt = settings.modules.prose || { enabled: true, mode: 'passive' };
   const cfg = { ...createDefaultProseConfig(), ...(settings.prose || {}) };
+  const chatState = await storage.loadChatState(chatId);
   const ps = p3.prose;
   const directive = buildProseDirective(cfg);
-  const scanRes = ps.heatResult;
+  const savedHot = Array.isArray(chatState.prose?.hotPhrases) ? chatState.prose.hotPhrases : [];
+  const scanRes =
+    ps.heatResult ||
+    (savedHot.length ? { hits: savedHot, scannedMessages: cfg.scanDepth || 8, fromAutoScan: true } : null);
   const hotHits = (scanRes?.hits || []).filter((h) => h.heat === 'hot').length;
 
   const topHeader = `
@@ -1060,6 +1424,7 @@ export function renderProsePane(settings, p3) {
         </div>
         ${renderSwitchHtml('prose', modSt.enabled)}
       </div>
+      ${renderInlineAutoScanStripHtml({ taskId: 'prose', settings, chatState, chatId })}
     </div>
   `;
 
@@ -1186,6 +1551,10 @@ export function renderProsePane(settings, p3) {
         </select>
         <button type="button" class="sc-btn sc-btn-primary" data-sc-action="prose-run-local-scan">สแกนฟรีตอนนี้</button>
       </div>
+      <label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:var(--sc-input-bg);border:1px solid var(--sc-border);font-size:11.5px;cursor:pointer">
+        <input type="checkbox" data-sc-change="prose-auto-apply" ${cfg.autoApplyEnabled ? 'checked' : ''} style="width:15px;height:15px;accent-color:var(--sc-accent)" />
+        <span>เมื่อ Auto-Scan พบคำซ้ำ ≥ ${cfg.autoApplyThreshold || 3} ครั้ง ให้ส่งเข้า Cooling Pool อัตโนมัติ</span>
+      </label>
     </div>
 
     ${scanRes ? `
@@ -1239,6 +1608,128 @@ export async function handlePhase3Action({ action, dataset, dialog, p3, chatId, 
   if (action === 'rel-select' && dataset.name) {
     p3.relations.selectedNpc = dataset.name;
     render();
+    return true;
+  }
+  if (action === 'rel-web-view-mode' && dataset.mode) {
+    p3.relations.webViewMode = dataset.mode === 'feelings' ? 'feelings' : 'status';
+    p3.relations.selectedWebEdgeId = '';
+    render();
+    return true;
+  }
+  if (action === 'rel-web-filter' && dataset.filter) {
+    p3.relations.webFilter = dataset.filter;
+    p3.relations.webTypeFilter = '';
+    p3.relations.selectedWebEdgeId = '';
+    render();
+    return true;
+  }
+  if (action === 'rel-web-type-filter') {
+    const nextType = dataset.type || '';
+    p3.relations.webTypeFilter = p3.relations.webTypeFilter === nextType ? '' : nextType;
+    if (p3.relations.webTypeFilter) p3.relations.webFilter = 'all';
+    p3.relations.selectedWebEdgeId = '';
+    render();
+    return true;
+  }
+  if (action === 'rel-web-reset-pos') {
+    const state = await storage.loadChatState(chatId);
+    state.relations.webPositions = {};
+    await storage.saveChatState(chatId, state);
+    p3.relations.statusMsg = 'รีเซ็ตผังใยสัมพันธ์กลับตำแหน่งวงกลมตั้งต้นแล้ว';
+    render();
+    return true;
+  }
+  if (action === 'rel-web-node' && dataset.id) {
+    p3.relations.selectedWebNodeId = dataset.id === '__player__' ? '' : dataset.id;
+    p3.relations.selectedWebEdgeId = '';
+    render();
+    return true;
+  }
+  if (action === 'rel-web-edge' && dataset.id) {
+    p3.relations.selectedWebEdgeId = dataset.id;
+    p3.relations.selectedWebNodeId = '';
+    render();
+    return true;
+  }
+  if (action === 'rel-web-open-npc' && dataset.name) {
+    p3.relations.selectedNpc = dataset.name;
+    p3.relations.subTab = 'mind';
+    render();
+    return true;
+  }
+  if (action === 'rel-link-add') {
+    const from = dialog?.querySelector('#sc-link-from')?.value || '';
+    const to = dialog?.querySelector('#sc-link-to')?.value || '';
+    const type = dialog?.querySelector('#sc-link-type')?.value || 'friend';
+    const strength = Number(dialog?.querySelector('#sc-link-strength')?.value || 50);
+    const label = dialog?.querySelector('#sc-link-label')?.value?.trim() || '';
+    const note = dialog?.querySelector('#sc-link-note')?.value?.trim() || '';
+    if (!from || !to || from === to) {
+      p3.relations.error = 'กรุณาเลือกตัวละคร 2 คนที่ต่างกัน';
+      render();
+      return true;
+    }
+    const state = await storage.loadChatState(chatId);
+    const up = upsertNpcLink(state.relations?.links || [], { from, to, type, strength, label, note });
+    state.relations.links = up.links;
+    await storage.saveChatState(chatId, state);
+    await syncRelationsInjection(chatId, { enabled: Boolean(settings.modules.relations?.enabled), focusName: p3.relations.selectedNpc });
+    p3.relations.error = '';
+    p3.relations.statusMsg = up.updated ? `อัปเดตสายสัมพันธ์ ${from} ↔ ${to} แล้ว` : `เพิ่มสายสัมพันธ์ ${from} ↔ ${to} บนผังแล้ว`;
+    render();
+    return true;
+  }
+  if (action === 'rel-link-pin' && dataset.id) {
+    const state = await storage.loadChatState(chatId);
+    const existingLinks = state.relations?.links || [];
+    const targetLink = existingLinks.find((l) => l && l.id === dataset.id);
+    const nextPinned = !targetLink?.pinned;
+    state.relations.links = toggleNpcLinkPin(existingLinks, dataset.id);
+    await storage.saveChatState(chatId, state);
+    p3.relations.statusMsg = nextPinned
+      ? 'ปักหมุดล็อคเส้นความสัมพันธ์แล้ว (AI สแกนจะไม่เขียนทับ)'
+      : 'ปลดล็อคเส้นความสัมพันธ์แล้ว';
+    render();
+    return true;
+  }
+  if (action === 'rel-link-del' && dataset.id) {
+    const state = await storage.loadChatState(chatId);
+    state.relations.links = removeNpcLink(state.relations?.links || [], dataset.id);
+    await storage.saveChatState(chatId, state);
+    await syncRelationsInjection(chatId, { enabled: Boolean(settings.modules.relations?.enabled), focusName: p3.relations.selectedNpc });
+    if (p3.relations.selectedWebEdgeId === dataset.id) p3.relations.selectedWebEdgeId = '';
+    p3.relations.statusMsg = 'ลบเส้นความสัมพันธ์แล้ว';
+    render();
+    return true;
+  }
+  if (action === 'rel-analyze-links-ai') {
+    p3.relations.webLinkLoading = true;
+    p3.relations.error = '';
+    render();
+    try {
+      const scopeMode = ['recent', 'first', 'range', 'all'].includes(p3.relations.webScanScope)
+        ? p3.relations.webScanScope
+        : 'recent';
+      const scanDepth = Math.max(3, Math.min(200, Number(p3.relations.webScanCount) || 20));
+      const rangeStart = Math.max(1, Number(p3.relations.webScanStart) || 1);
+      const rangeEnd = Math.max(rangeStart, Number(p3.relations.webScanEnd) || 30);
+      const res = await analyzeNpcLinksSeparateLane({
+        apiConfig: settings.api,
+        chatId,
+        chatMessages: getSTChatMessages(),
+        scanDepth,
+        scopeMode,
+        rangeStart,
+        rangeEnd,
+      });
+      await syncRelationsInjection(chatId, { enabled: Boolean(settings.modules.relations?.enabled), focusName: p3.relations.selectedNpc });
+      p3.relations.statusMsg = `AI สแกนใยสัมพันธ์สำเร็จ (${res.count} เส้น · ${res.scopeLabel || scopeMode})`;
+    } catch (err) {
+      p3.relations.error = err?.message || 'วิเคราะห์ใยสัมพันธ์ไม่สำเร็จ';
+    } finally {
+      p3.relations.webLinkLoading = false;
+      render();
+    }
     return true;
   }
   if (action === 'rel-toggle-add-npc') {
@@ -1594,7 +2085,93 @@ export async function handlePhase3Action({ action, dataset, dialog, p3, chatId, 
   }
   if (action === 'world-map-select' && dataset.id) {
     p3.world.selectedMapNodeId = dataset.id;
+    p3.world.selectedTokenName = '';
     render();
+    return true;
+  }
+  if (action === 'world-token-select' && dataset.name) {
+    p3.world.selectedMapNodeId = dataset.loc || p3.world.selectedMapNodeId;
+    p3.world.selectedTokenName = dataset.name;
+    p3.world.statusMsg = `เลือกเหรียญตัวละคร "${dataset.name}" — เลือกห้องปลายทางใน Inspector ด้านล่างเพื่อย้าย`;
+    render();
+    return true;
+  }
+  if (action === 'world-place-here' && dataset.name && dataset.loc) {
+    const state = await storage.loadChatState(chatId);
+    state.world = moveNpcToLocation(state.world, dataset.name, dataset.loc);
+    await storage.saveChatState(chatId, state);
+    await syncWorldInjection(chatId, { enabled: Boolean(settings.modules.world?.enabled) });
+    p3.world.statusMsg = `วาง "${dataset.name}" ลงห้องนี้แล้ว`;
+    render();
+    return true;
+  }
+  if (action === 'world-npc-lock-toggle' && dataset.name) {
+    const state = await storage.loadChatState(chatId);
+    const res = toggleNpcPlacementLock(state.world, dataset.name);
+    state.world = res.world;
+    await storage.saveChatState(chatId, state);
+    p3.world.statusMsg = res.locked
+      ? `ล็อคตำแหน่ง "${dataset.name}" แล้ว (AI สแกน/จัดวางจะไม่ย้าย)`
+      : `ปลดล็อคตำแหน่ง "${dataset.name}" แล้ว`;
+    render();
+    return true;
+  }
+  if (action === 'world-item-pickup' && dataset.id) {
+    const state = await storage.loadChatState(chatId);
+    const res = pickUpRoomItem(state.world, dataset.id, 'ผู้เล่น');
+    state.world = res.world;
+    await storage.saveChatState(chatId, state);
+    await syncWorldInjection(chatId, { enabled: Boolean(settings.modules.world?.enabled) });
+    p3.world.statusMsg = res.item ? `เก็บ "${res.item.name}" เข้ากระเป๋าแล้ว` : 'เก็บสิ่งของแล้ว';
+    render();
+    return true;
+  }
+  if (action === 'world-item-drop-new' && dataset.loc) {
+    const name = dialog?.querySelector('#sc-world-room-drop-name')?.value?.trim();
+    if (!name) return true;
+    const state = await storage.loadChatState(chatId);
+    const res = dropItemInRoom(state.world, { name, qty: 1, locationId: dataset.loc });
+    state.world = res.world;
+    await storage.saveChatState(chatId, state);
+    await syncWorldInjection(chatId, { enabled: Boolean(settings.modules.world?.enabled) });
+    p3.world.statusMsg = `วาง "${name}" ทิ้งไว้ในห้องนี้แล้ว`;
+    render();
+    return true;
+  }
+  if (action === 'world-autoplace-local') {
+    const state = await storage.loadChatState(chatId);
+    const res = inferLocalNpcPlacements(state.world, getSTChatMessages(), Object.keys(state.relations?.npcs || {}));
+    state.world = res.world;
+    await storage.saveChatState(chatId, state);
+    await syncWorldInjection(chatId, { enabled: Boolean(settings.modules.world?.enabled) });
+    p3.world.statusMsg =
+      res.placedCount > 0
+        ? `จัดวางตำแหน่งตัวละครอัตโนมัติ ${res.placedCount} คนแล้ว (0 API)`
+        : 'ยังไม่พบชื่อตัวละครและสถานที่ในข้อความล่าสุด — ลองกด "AI จัดวาง NPC"';
+    render();
+    return true;
+  }
+  if (action === 'world-autoplace-ai') {
+    p3.world.autoPlaceLoading = true;
+    p3.world.error = '';
+    render();
+    try {
+      const state = await storage.loadChatState(chatId);
+      const res = await autoPlaceNpcsSeparateLane({
+        apiConfig: settings.api,
+        chatId,
+        chatMessages: getSTChatMessages(),
+        knownNpcNames: Object.keys(state.relations?.npcs || {}),
+        scanDepth: Math.max(8, Number(settings.world?.scanDepth) || 12),
+      });
+      await syncWorldInjection(chatId, { enabled: Boolean(settings.modules.world?.enabled) });
+      p3.world.statusMsg = `AI จัดวางตัวละคร ${res.placedCount} คนบนแผนที่แล้ว${res.createdRooms ? ` (+สร้างห้องใหม่ ${res.createdRooms})` : ''}`;
+    } catch (err) {
+      p3.world.error = err?.message || 'AI จัดวางตำแหน่งไม่สำเร็จ';
+    } finally {
+      p3.world.autoPlaceLoading = false;
+      render();
+    }
     return true;
   }
   if (action === 'world-map-zoom') {
@@ -1840,7 +2417,7 @@ export async function handlePhase3Action({ action, dataset, dialog, p3, chatId, 
         scanDepth: settings.world?.scanDepth || 10,
       });
       await syncWorldInjection(chatId, { enabled: Boolean(settings.modules.world?.enabled) });
-      p3.world.statusMsg = `สแกนฉากสำเร็จ (+${res.addedInv} สิ่งของ/สถานะ · +${res.addedKb} KB)`;
+      p3.world.statusMsg = `สแกนฉากสำเร็จ (${res.currentLocationName || 'อัปเดตพิกัด'}${res.placedCount ? ` · จัดวาง NPC ${res.placedCount}` : ''}${res.droppedCount ? ` · ของในห้อง +${res.droppedCount}` : ''} · +${res.addedInv} กระเป๋า · +${res.addedKb} KB)`;
     } catch (err) {
       p3.world.error = err?.message || 'สแกนฉากไม่สำเร็จ';
     } finally {
@@ -1979,6 +2556,26 @@ export async function handlePhase3Action({ action, dataset, dialog, p3, chatId, 
 export async function handlePhase3Change({ changeType, el, p3, chatId, render }) {
   const settings = storage.getGlobalSettings();
 
+  if (changeType === 'rel-web-scan-scope') {
+    p3.relations.webScanScope = ['recent', 'first', 'range', 'all'].includes(el.value) ? el.value : 'recent';
+    render();
+    return true;
+  }
+  if (changeType === 'rel-web-scan-count') {
+    p3.relations.webScanCount = Math.max(3, Math.min(200, Number(el.value) || 20));
+    render();
+    return true;
+  }
+  if (changeType === 'rel-web-scan-start') {
+    p3.relations.webScanStart = Math.max(1, Number(el.value) || 1);
+    render();
+    return true;
+  }
+  if (changeType === 'rel-web-scan-end') {
+    p3.relations.webScanEnd = Math.max(1, Number(el.value) || 30);
+    render();
+    return true;
+  }
   if (changeType === 'rel-scan-depth') {
     storage.saveGlobalSettings({ relations: { ...(settings.relations || {}), scanDepth: Number(el.value) || 6 } });
     render();
@@ -2053,6 +2650,26 @@ export async function handlePhase3Change({ changeType, el, p3, chatId, render })
     render();
     return true;
   }
+  if (changeType === 'world-autoplace-mode') {
+    const state = await storage.loadChatState(chatId);
+    const w = ensureWorldStateShape(state.world);
+    w.autoPlaceMode = el.checked ? 'auto' : 'manual';
+    state.world = w;
+    await storage.saveChatState(chatId, state);
+    p3.world.statusMsg = el.checked ? 'เปิดให้ AI จัดวาง NPC บนแผนที่อัตโนมัติแล้ว' : 'สลับเป็นโหมดย้ายตำแหน่ง NPC ด้วยตัวเอง';
+    render();
+    return true;
+  }
+  if (changeType === 'world-move-token' && el.dataset.name && el.value) {
+    const state = await storage.loadChatState(chatId);
+    state.world = moveNpcToLocation(state.world, el.dataset.name, el.value);
+    await storage.saveChatState(chatId, state);
+    await syncWorldInjection(chatId, { enabled: Boolean(settings.modules.world?.enabled) });
+    p3.world.statusMsg =
+      el.value === '__unplaced__' ? `นำ "${el.dataset.name}" ออกจากแผนที่แล้ว` : `ย้าย "${el.dataset.name}" เรียบร้อยแล้ว`;
+    render();
+    return true;
+  }
   if (changeType === 'world-loc-parent' && el.dataset.id) {
     const state = await storage.loadChatState(chatId);
     const w = ensureWorldStateShape(state.world);
@@ -2068,6 +2685,16 @@ export async function handlePhase3Change({ changeType, el, p3, chatId, render })
     render();
     return true;
   }
+  if (changeType === 'world-item-drop-existing' && el.dataset.loc && el.value) {
+    const state = await storage.loadChatState(chatId);
+    const res = dropItemInRoom(state.world, { itemId: el.value, locationId: el.dataset.loc });
+    state.world = res.world;
+    await storage.saveChatState(chatId, state);
+    await syncWorldInjection(chatId, { enabled: Boolean(settings.modules.world?.enabled) });
+    p3.world.statusMsg = 'วางสิ่งของจากกระเป๋าลงในห้องนี้แล้ว';
+    render();
+    return true;
+  }
   if (changeType === 'world-kb-cat-filter') {
     p3.world.kbCategory = el.value;
     render();
@@ -2076,6 +2703,15 @@ export async function handlePhase3Change({ changeType, el, p3, chatId, render })
 
   if (changeType === 'prose-scan-depth') {
     storage.saveGlobalSettings({ prose: { ...createDefaultProseConfig(), ...(settings.prose || {}), scanDepth: Number(el.value) || 8 } });
+    render();
+    return true;
+  }
+  if (changeType === 'prose-auto-apply') {
+    const cfg = { ...createDefaultProseConfig(), ...(settings.prose || {}), autoApplyEnabled: Boolean(el.checked) };
+    storage.saveGlobalSettings({ prose: cfg });
+    p3.prose.statusMsg = cfg.autoApplyEnabled
+      ? 'เปิดส่งคำซ้ำเข้า Cooling Pool อัตโนมัติหลัง Auto-Scan แล้ว'
+      : 'ปิดการส่งคำซ้ำอัตโนมัติ (แจ้งเตือนอย่างเดียว)';
     render();
     return true;
   }
@@ -2117,3 +2753,108 @@ export async function handlePhase3Change({ changeType, el, p3, chatId, render })
 
   return false;
 }
+
+/**
+ * Attach delegated pure-SVG pointer drag-to-rearrange handler for Relations v4 Relationship Web.
+ * Mount once on the SillyCore dialog element (no duplicate listeners on re-render).
+ */
+export function attachPhase3WebDrag({ dialog, p3, getCurrentChatId, render }) {
+  if (!dialog) return;
+
+  let active = null;
+
+  const clientToSvg = (svg, clientX, clientY) => {
+    const ctm = svg.getScreenCTM?.();
+    if (!ctm) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const inv = ctm.inverse();
+    const res = pt.matrixTransform(inv);
+    return { x: res.x, y: res.y };
+  };
+
+  dialog.addEventListener('pointerdown', (e) => {
+    const nodeEl = e.target?.closest?.('[data-sc-drag-node="1"]');
+    if (!nodeEl) return;
+    const svg = nodeEl.closest('svg[data-sc-rw-svg="1"]');
+    if (!svg) return;
+    const svgPt = clientToSvg(svg, e.clientX, e.clientY);
+    if (!svgPt) return;
+
+    const id = nodeEl.dataset.id || '';
+    const name = nodeEl.dataset.name || '';
+    if (!id || !name) return;
+
+    e.preventDefault();
+    try {
+      nodeEl.setPointerCapture?.(e.pointerId);
+    } catch {
+      // ignore if unsupported
+    }
+
+    active = {
+      pointerId: e.pointerId,
+      svg,
+      nodeEl,
+      id,
+      name,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startSvgX: svgPt.x,
+      startSvgY: svgPt.y,
+      lastX: svgPt.x,
+      lastY: svgPt.y,
+      moved: false,
+    };
+  });
+
+  dialog.addEventListener('pointermove', (e) => {
+    if (!active || e.pointerId !== active.pointerId) return;
+    const dist = Math.hypot(e.clientX - active.startClientX, e.clientY - active.startClientY);
+    if (!active.moved && dist < 6) return;
+    active.moved = true;
+
+    const svgPt = clientToSvg(active.svg, e.clientX, e.clientY);
+    if (!svgPt) return;
+    const clamped = clampRelWebPos(svgPt.x, svgPt.y);
+    const dx = clamped.x - active.startSvgX;
+    const dy = clamped.y - active.startSvgY;
+    active.lastX = clamped.x;
+    active.lastY = clamped.y;
+    active.nodeEl.setAttribute('transform', `translate(${Math.round(dx)}, ${Math.round(dy)})`);
+  });
+
+  const finishDrag = async (e) => {
+    if (!active || e.pointerId !== active.pointerId) return;
+    const drag = active;
+    active = null;
+    try {
+      drag.nodeEl.releasePointerCapture?.(e.pointerId);
+    } catch {
+      // ignore
+    }
+
+    if (!drag.moved) {
+      // Simple tap → select node / toggle Spotlight Focus
+      p3.relations.selectedWebNodeId = p3.relations.selectedWebNodeId === drag.id ? '' : drag.id;
+      p3.relations.selectedWebEdgeId = '';
+      render();
+      return;
+    }
+
+    const chatId = typeof getCurrentChatId === 'function' ? getCurrentChatId() : 'default';
+    const state = await storage.loadChatState(chatId);
+    state.relations = state.relations || { npcs: {}, links: [], webPositions: {}, history: [] };
+    state.relations.webPositions = {
+      ...(state.relations.webPositions || {}),
+      [drag.name]: clampRelWebPos(drag.lastX, drag.lastY),
+    };
+    await storage.saveChatState(chatId, state);
+    render();
+  };
+
+  dialog.addEventListener('pointerup', finishDrag);
+  dialog.addEventListener('pointercancel', finishDrag);
+}
+

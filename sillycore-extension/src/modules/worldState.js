@@ -108,16 +108,19 @@ export function createWorldInventoryItem({
   qty = 1,
   equipped = false,
   severity = 'mild', // for body: 'mild' | 'moderate' | 'severe'
+  locationId = '', // Optional: when set, item is dropped/placed in this room on Blueprint Map
 } = {}) {
+  const cleanLocId = String(locationId || '').trim();
   return {
     id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
     name: String(name || 'รายการใหม่').trim(),
     description: String(description || '').trim(),
-    owner: String(owner || 'ฉากกลาง').trim(),
+    owner: String(owner || (cleanLocId ? 'วางในห้อง' : 'ฉากกลาง')).trim(),
     kind,
     qty: Math.max(1, Number(qty) || 1),
-    equipped: Boolean(equipped),
+    equipped: cleanLocId ? false : Boolean(equipped),
     severity,
+    locationId: cleanLocId,
     updatedAt: Date.now(),
   };
 }
@@ -238,6 +241,11 @@ export function ensureWorldStateShape(rawWorld = {}) {
     atlasInjectMode: ['tree_compact', 'full_descriptions', 'current_and_pinned'].includes(base.atlasInjectMode)
       ? base.atlasInjectMode
       : 'tree_compact',
+    autoPlaceMode: base.autoPlaceMode === 'manual' ? 'manual' : 'auto',
+    lockedNpcPositions: Array.isArray(base.lockedNpcPositions)
+      ? Array.from(new Set(base.lockedNpcPositions.map((n) => String(n || '').trim()).filter(Boolean)))
+      : [],
+    npcPlacementsUpdatedAt: Number(base.npcPlacementsUpdatedAt) || 0,
     inventory,
     knowledgeBase: Array.isArray(base.knowledgeBase) ? base.knowledgeBase : [],
   };
@@ -250,19 +258,28 @@ export function ensureWorldStateShape(rawWorld = {}) {
  * @param {{ name: string, parentId?: string, description?: string, present?: string[], pinned?: boolean, iconType?: string }} input
  * @param {{ mergeOnDuplicate?: boolean }} [opts]
  */
-export function upsertWorldLocation(worldData, input = {}, { mergeOnDuplicate = true } = {}) {
+export function upsertWorldLocation(worldData, input = {}, { mergeOnDuplicate = true, respectNpcLocks = false } = {}) {
   const w = ensureWorldStateShape(worldData);
   const cleanName = String(input.name || '').trim();
   if (!cleanName) return { world: w, node: null, wasMerged: false, duplicateBlocked: false };
 
+  const lockedSet = new Set(w.lockedNpcPositions || []);
+  const incomingPresent = Array.isArray(input.present)
+    ? Array.from(new Set(input.present.map((p) => String(p || '').trim()).filter(Boolean)))
+    : [];
+
+  // Filter out locked NPCs if respectNpcLocks is true (unless they are already in the target room)
   const existing = findDuplicateLocation(w.locations, cleanName);
+  const movablePresent = respectNpcLocks
+    ? incomingPresent.filter((who) => !lockedSet.has(who) || (existing?.present || []).includes(who))
+    : incomingPresent;
+  const movableSet = new Set(movablePresent);
+
   if (existing) {
     if (!mergeOnDuplicate) {
       return { world: w, node: existing, wasMerged: false, duplicateBlocked: true };
     }
-    const mergedPresent = Array.from(
-      new Set([...(existing.present || []), ...(Array.isArray(input.present) ? input.present.filter(Boolean) : [])])
-    );
+    const mergedPresent = Array.from(new Set([...(existing.present || []), ...movablePresent]));
     const updatedNode = {
       ...existing,
       description: input.description?.trim() ? input.description.trim() : existing.description,
@@ -271,7 +288,13 @@ export function upsertWorldLocation(worldData, input = {}, { mergeOnDuplicate = 
       pinned: existing.pinned || Boolean(input.pinned),
       updatedAt: Date.now(),
     };
-    const nextLocations = w.locations.map((l) => (l.id === existing.id ? updatedNode : l));
+    // Enforce strict 1-NPC-1-room: remove moved NPCs from every other room
+    const nextLocations = w.locations.map((l) => {
+      if (l.id === existing.id) return updatedNode;
+      if (!movableSet.size || !Array.isArray(l.present) || !l.present.length) return l;
+      const cleaned = l.present.filter((p) => !movableSet.has(String(p || '').trim()));
+      return cleaned.length !== l.present.length ? { ...l, present: cleaned } : l;
+    });
     return {
       world: { ...w, locations: nextLocations },
       node: updatedNode,
@@ -284,12 +307,20 @@ export function upsertWorldLocation(worldData, input = {}, { mergeOnDuplicate = 
     name: cleanName,
     parentId: input.parentId || '',
     description: input.description || '',
-    present: Array.isArray(input.present) ? input.present : [],
+    present: movablePresent,
     pinned: Boolean(input.pinned),
     iconType: input.iconType || (input.parentId ? 'room' : 'zone'),
   });
+  // Enforce strict 1-NPC-1-room when placing NPCs into a brand new room
+  const cleanedExisting = movableSet.size
+    ? w.locations.map((l) => {
+        if (!Array.isArray(l.present) || !l.present.length) return l;
+        const cleaned = l.present.filter((p) => !movableSet.has(String(p || '').trim()));
+        return cleaned.length !== l.present.length ? { ...l, present: cleaned } : l;
+      })
+    : w.locations;
   return {
-    world: { ...w, locations: [...w.locations, created] },
+    world: { ...w, locations: [...cleanedExisting, created] },
     node: created,
     wasMerged: false,
     duplicateBlocked: false,
@@ -534,12 +565,19 @@ export function getLocationGlyphSvgPaths(glyphKey = 'room') {
  * Zero-API Deterministic Architectural Spatial Map Layout Engine.
  * Computes Zone Compound bounds, positioned interactive room nodes, and smooth curved connector edges.
  * @param {any[]} locations
- * @param {{ collapsedIds?: Set<string>|string[], currentLocationId?: string }} [opts]
+ * @param {{ collapsedIds?: Set<string>|string[], currentLocationId?: string, inventory?: any[] }} [opts]
  */
-export function computeVisualBlueprintLayout(locations = [], { collapsedIds = [], currentLocationId = '' } = {}) {
+export function computeVisualBlueprintLayout(locations = [], { collapsedIds = [], currentLocationId = '', inventory = [] } = {}) {
   const list = Array.isArray(locations) ? locations : [];
   if (!list.length) {
     return { width: 520, height: 220, zoneGroups: [], nodes: [], edges: [] };
+  }
+
+  const droppedCountByLoc = new Map();
+  for (const item of Array.isArray(inventory) ? inventory : []) {
+    if (item?.locationId) {
+      droppedCountByLoc.set(item.locationId, (droppedCountByLoc.get(item.locationId) || 0) + 1);
+    }
   }
 
   const collapsed = collapsedIds instanceof Set ? collapsedIds : new Set(Array.isArray(collapsedIds) ? collapsedIds : []);
@@ -559,9 +597,9 @@ export function computeVisualBlueprintLayout(locations = [], { collapsedIds = []
   const descCounts = getLocationDescendantCounts(list);
   const activeAncestors = getLocationAncestorIds(list, currentLocationId);
 
-  const NODE_W = 152;
-  const NODE_H = 62;
-  const COL_GAP = 46;
+  const NODE_W = 160;
+  const NODE_H = 74;
+  const COL_GAP = 44;
   const ROW_GAP = 16;
   const PAD_X = 24;
   const PAD_Y = 26;
@@ -600,6 +638,8 @@ export function computeVisualBlueprintLayout(locations = [], { collapsedIds = []
     }
 
     const glyph = inferLocationGlyphKey(loc.name, loc.description, depth);
+    const presentList = Array.isArray(loc.present) ? loc.present.filter(Boolean) : [];
+    const npcTokens = presentList.map((pName) => buildNpcTokenMeta(pName));
     const node = {
       id: loc.id,
       name: loc.name,
@@ -619,7 +659,9 @@ export function computeVisualBlueprintLayout(locations = [], { collapsedIds = []
       descendantCount: descCounts.get(loc.id) || 0,
       isCollapsed,
       pinned: Boolean(loc.pinned),
-      present: Array.isArray(loc.present) ? loc.present : [],
+      present: presentList,
+      npcTokens,
+      droppedItemCount: droppedCountByLoc.get(loc.id) || 0,
     };
     nodes.push(node);
     maxRight = Math.max(maxRight, x + NODE_W + PAD_X + 18);
@@ -690,8 +732,8 @@ function truncateLabel(str = '', max = 16) {
 /**
  * Render Zero-API Interactive Architectural Blueprint SVG HTML string (for Vanilla JS SillyTavern Panel).
  */
-export function buildVisualBlueprintSvgHtml(locations = [], { collapsedIds = [], currentLocationId = '', selectedId = '' } = {}) {
-  const layout = computeVisualBlueprintLayout(locations, { collapsedIds, currentLocationId });
+export function buildVisualBlueprintSvgHtml(locations = [], { collapsedIds = [], currentLocationId = '', selectedId = '', inventory = [] } = {}) {
+  const layout = computeVisualBlueprintLayout(locations, { collapsedIds, currentLocationId, inventory });
   if (!layout.nodes.length) {
     return '<div style="padding:28px;text-align:center;font-size:12px;color:var(--sc-text-muted)">ยังไม่มีสถานที่ในแผนที่ — เพิ่มสถานที่หรือกดสแกนฉากเพื่อวาดผังอัตโนมัติ (0 API)</div>';
   }
@@ -763,11 +805,47 @@ export function buildVisualBlueprintSvgHtml(locations = [], { collapsedIds = [],
         ? `<circle cx="${n.x + n.w - 12}" cy="${n.y + 12}" r="4.5" fill="var(--sc-accent)" class="sc-bp-beacon" />`
         : '';
 
+      const itemBadgeX = n.childCount > 0 ? n.x + n.w - 58 : n.x + n.w - 32;
+      const droppedBadge = n.droppedItemCount > 0
+        ? `<g class="sc-bp-items" title="มีสิ่งของวางอยู่ในห้องนี้ ${n.droppedItemCount} ชิ้น">
+            <rect x="${itemBadgeX}" y="${n.y + n.h - 19}" width="26" height="16" rx="7"
+              fill="color-mix(in srgb, #fbbf24 18%, var(--sc-surface-alt))"
+              stroke="color-mix(in srgb, #fbbf24 55%, transparent)" stroke-width="1" />
+            <path d="M ${itemBadgeX + 5} ${n.y + n.h - 13} l 4 -2 l 4 2 v 4 l -4 2 l -4 -2 z" fill="none" stroke="#fbbf24" stroke-width="1.1" />
+            <text x="${itemBadgeX + 19}" y="${n.y + n.h - 8}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fbbf24">${n.droppedItemCount}</text>
+          </g>`
+        : '';
+
+      const tokens = Array.isArray(n.npcTokens) ? n.npcTokens : [];
+      const maxVisible = 4;
+      const shownTokens = tokens.slice(0, maxVisible);
+      const overflow = tokens.length - shownTokens.length;
+      const tokensSvg = shownTokens.length
+        ? `<g class="sc-bp-tokens">
+            ${shownTokens
+              .map((tk, ti) => {
+                const tx = n.x + 20 + ti * 20;
+                const ty = n.y + n.h - 14;
+                return `
+                  <g class="sc-bp-token" data-sc-action="world-token-select" data-name="${escapeSvgText(tk.name)}" data-loc="${escapeSvgText(n.id)}" style="cursor:pointer">
+                    <title>${escapeSvgText(tk.name)}</title>
+                    <circle cx="${tx}" cy="${ty}" r="9.5" fill="${tk.color}" stroke="var(--sc-card)" stroke-width="1.8" />
+                    <text x="${tx}" y="${ty + 3.5}" text-anchor="middle" font-size="9" font-weight="800" fill="#0f172a">${escapeSvgText(tk.initial)}</text>
+                  </g>
+                `;
+              })
+              .join('')}
+            ${overflow > 0
+              ? `<g><circle cx="${n.x + 20 + shownTokens.length * 20}" cy="${n.y + n.h - 14}" r="9.5" fill="var(--sc-surface-alt)" stroke="var(--sc-border)" stroke-width="1.2" /><text x="${n.x + 20 + shownTokens.length * 20}" y="${n.y + n.h - 10.5}" text-anchor="middle" font-size="8.5" font-weight="800" fill="var(--sc-text)">+${overflow}</text></g>`
+              : ''}
+          </g>`
+        : '';
+
       return `
         <g class="sc-bp-node" data-sc-action="world-map-select" data-id="${escapeSvgText(n.id)}" style="cursor:pointer">
           <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12"
             fill="${fill}" stroke="${stroke}" stroke-width="${n.isCurrent || isSelected ? '2' : '1'}" />
-          <g transform="translate(${n.x + 9}, ${n.y + 15})">
+          <g transform="translate(${n.x + 9}, ${n.y + 12})">
             <rect x="0" y="0" width="28" height="28" rx="8"
               fill="${n.isCurrent ? 'color-mix(in srgb, var(--sc-accent) 22%, transparent)' : 'var(--sc-input-bg)'}" />
             <svg x="5" y="5" width="18" height="18" viewBox="0 0 24 24" fill="none"
@@ -775,12 +853,14 @@ export function buildVisualBlueprintSvgHtml(locations = [], { collapsedIds = [],
               ${glyphPaths}
             </svg>
           </g>
-          <text x="${n.x + 44}" y="${n.y + 25}" font-size="11.5" font-weight="700" fill="var(--sc-text)">
+          <text x="${n.x + 44}" y="${n.y + 23}" font-size="11.5" font-weight="700" fill="var(--sc-text)">
             ${escapeSvgText(truncateLabel(n.name, 14))}
           </text>
-          <text x="${n.x + 44}" y="${n.y + 42}" font-size="9.5" fill="${n.isCurrent ? 'var(--sc-accent)' : 'var(--sc-text-muted)'}">
+          <text x="${n.x + 44}" y="${n.y + 38}" font-size="9.5" fill="${n.isCurrent ? 'var(--sc-accent)' : 'var(--sc-text-muted)'}">
             ${escapeSvgText(subLine)}
           </text>
+          ${tokensSvg}
+          ${droppedBadge}
           ${beacon}
           ${collapsePill}
         </g>
@@ -907,6 +987,10 @@ export function buildLocationAtlasTreeLines(w) {
     const indent = depth === 0 ? '- ' : `${'  '.repeat(depth)}› `;
     const curTag = isCurrent ? ' ★[อยู่ที่นี่]' : '';
     const whoTag = node.present?.length ? ` [ผู้ที่อยู่: ${node.present.join(', ')}]` : '';
+    const roomItems = (w.inventory || []).filter((it) => it.locationId === node.id);
+    const itemsTag = roomItems.length
+      ? ` [ของวางในห้อง: ${roomItems.slice(0, 4).map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}`).join(', ')}]`
+      : '';
 
     let descSnippet = '';
     if (node.description) {
@@ -917,7 +1001,7 @@ export function buildLocationAtlasTreeLines(w) {
       }
     }
 
-    lines.push(`${indent}${node.name}${curTag}${whoTag}${descSnippet}`);
+    lines.push(`${indent}${node.name}${curTag}${whoTag}${itemsTag}${descSnippet}`);
   }
   return lines;
 }
@@ -941,9 +1025,13 @@ export function buildWorldStateDirective(rawWorld = {}, storyClock = {}) {
   if (activeLoc?.description || live.weather) {
     liveLines.push(`บริบท/บรรยากาศฉากปัจจุบัน: ${activeLoc?.description || live.weather}`);
   }
+  const activeRoomDropped = activeLoc ? w.inventory.filter((i) => i.locationId === activeLoc.id) : [];
+  if (activeRoomDropped.length) {
+    liveLines.push(`ของที่วางทิ้งไว้ในห้องนี้: ${activeRoomDropped.slice(0, 6).map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}`).join(' · ')}`);
+  }
 
-  const equippedItems = w.inventory.filter((i) => i.kind === 'item' && i.equipped);
-  const carriedItems = w.inventory.filter((i) => i.kind === 'item' && !i.equipped);
+  const equippedItems = w.inventory.filter((i) => i.kind === 'item' && !i.locationId && i.equipped);
+  const carriedItems = w.inventory.filter((i) => i.kind === 'item' && !i.locationId && !i.equipped);
   if (equippedItems.length) {
     liveLines.push(`กำลังถือ/สวมใส่: ${equippedItems.map((i) => `${i.name}${i.owner ? ` (${i.owner})` : ''}`).join(' · ')}`);
   }
@@ -1051,7 +1139,7 @@ export async function suggestConnectedLocationsSeparateLane({
     .filter(Boolean)
     .join('\n');
 
-  const res = await runSeparateLaneRequest({ systemPrompt, userPrompt, apiConfig, maxTokens: 700, temperature: 0.7 });
+  const res = await runSeparateLaneRequest({ systemPrompt, userPrompt, apiConfig, lane: 'studio', moduleId: 'world', maxTokens: 700, temperature: 0.7 });
   const parsed = parseTolerantJSON(res.content);
   if (!parsed.ok || !Array.isArray(parsed.data)) {
     throw new Error('ไม่สามารถเสนอจุดเชื่อมใหม่ได้ — ลองอีกครั้ง');
@@ -1071,7 +1159,8 @@ export async function suggestConnectedLocationsSeparateLane({
 }
 
 /**
- * Separate-Lane AI World Scanner (configurable scanDepth 5-30 msgs) — supports deep parent chains & strict deduplication!
+ * Separate-Lane AI World Scanner (World Atlas v4 — configurable scanDepth 3-30 msgs)
+ * Supports deep parent chains, strict 1-NPC-1-room + lockedNpcPositions, multi-room npcPlacements, and room droppedItems!
  */
 export async function scanWorldSeparateLane({ apiConfig, chatId, chatMessages = [], scanDepth = 10 }) {
   const depth = Math.max(3, Math.min(30, Number(scanDepth) || 10));
@@ -1084,13 +1173,14 @@ export async function scanWorldSeparateLane({ apiConfig, chatId, chatMessages = 
   const state = await storage.loadChatState(chatId);
   let w = ensureWorldStateShape(state.world);
   const existingTree = buildLocationAtlasTreeLines(w).join('\n');
+  const knownCast = Object.keys(state.relations?.npcs || {});
 
   const systemPrompt = [
-    'คุณคือผู้สแกนแผนที่ฉากและกระเป๋าอุปกรณ์ (SillyCore World Atlas v3.6)',
-    'สรุปพิกัดปัจจุบันแบบลำดับชั้น (เช่น ["บ้านทาวน์เฮ้าส์","ชั้น 1","ห้องครัว"]), ตัวละครที่อยู่ในฉาก, สิ่งของ, อาการร่างกาย, ชุด และข้อมูลโลก',
+    'คุณคือผู้สแกนแผนที่ฉาก ตำแหน่งตัวละคร และสิ่งของ (SillyCore World Atlas v4)',
+    'สรุปพิกัดปัจจุบันแบบลำดับชั้น (เช่น ["บ้านทาวน์เฮ้าส์","ชั้น 1","ห้องครัว"]), ตัวละครที่อยู่แต่ละห้อง (1 คนอยู่ได้ห้องเดียว), ของที่วางทิ้งไว้ในห้อง, สิ่งของติดตัว, อาการร่างกาย และข้อมูลโลก',
     'กติกาเคร่งครัด: หากเป็นสถานที่ที่มีอยู่แล้วใน [ผังสถานที่เดิม] ให้ใช้ชื่อเดิมทุกตัวอักษร ห้ามตั้งชื่อซ้ำหรือเปลี่ยนชื่อใหม่',
     'ตอบเป็น JSON Object เท่านั้น ไม่มี markdown fence:',
-    '{"currentLocation":{"path":["โซนหลัก","ชั้น/ส่วน (ถ้ามี)","ห้องปัจจุบัน"],"name":"ชื่อห้องปัจจุบัน","description":"บรรยากาศ/รายละเอียดฉาก 1-2 ประโยค","present":["ชื่อตัวละคร"]},"inventory":[{"kind":"item|body|wardrobe|environment","name":"ชื่อ","owner":"ชื่อเจ้าของหรือฉากกลาง","description":"รายละเอียดสั้น","qty":1}],"kbEntries":[{"category":"location|wardrobe|health|item|environment|other","name":"ชื่อ","owner":"","description":"คำอธิบายสั้น"}]}',
+    '{"currentLocation":{"path":["โซนหลัก","ชั้น/ส่วน (ถ้ามี)","ห้องปัจจุบัน"],"name":"ชื่อห้องปัจจุบัน","description":"บรรยากาศ/รายละเอียดฉาก 1-2 ประโยค","present":["ชื่อตัวละครในห้องนี้"]},"npcPlacements":[{"npc":"ชื่อตัวละคร","locationName":"ชื่อห้องที่ตัวละครอยู่"}],"droppedItems":[{"name":"ชื่อสิ่งของที่วางทิ้งไว้","locationName":"ชื่อห้องที่วางไว้","description":"รายละเอียดสั้น","qty":1}],"inventory":[{"kind":"item|body|wardrobe|environment","name":"ชื่อ","owner":"ชื่อเจ้าของหรือฉากกลาง","description":"รายละเอียดสั้น","qty":1}],"kbEntries":[{"category":"location|wardrobe|health|item|environment|other","name":"ชื่อ","owner":"","description":"คำอธิบายสั้น"}]}',
   ].join('\n');
 
   const settings = storage.getGlobalSettings();
@@ -1106,18 +1196,28 @@ export async function scanWorldSeparateLane({ apiConfig, chatId, chatMessages = 
 
   const userPrompt = [
     `[ผังสถานที่เดิมที่มีอยู่แล้ว]\n${existingTree || '(ยังไม่มี)'}`,
+    knownCast.length ? `[รายชื่อตัวละครที่รู้จัก (Cast)]\n${knownCast.join(', ')}` : '',
     lorebookText ? `[ACTIVE LOREBOOK — ข้อมูลสถานที่และโลกใน Lorebook]\n${lorebookText}` : '',
     `[บทสนทนาล่าสุด (${depth} ข้อความ)]\n${recent || '(ยังไม่มีบทสนทนา)'}`,
   ]
     .filter(Boolean)
     .join('\n\n');
 
-  const res = await runSeparateLaneRequest({ systemPrompt, userPrompt, apiConfig, maxTokens: 2048, temperature: 0.3 });
+  const res = await runSeparateLaneRequest({
+    systemPrompt,
+    userPrompt,
+    apiConfig,
+    lane: 'scanner',
+    moduleId: 'world',
+    maxTokens: 2048,
+    temperature: 0.3,
+  });
   const parsed = parseTolerantJSON(res.content);
   if (!parsed.ok || !parsed.data) throw new Error('สแกนฉากไม่สำเร็จ — ลองใหม่อีกครั้ง');
 
-  // 1. Upsert multi-level location chain with strict anti-duplicate protection
+  // 1. Upsert multi-level location chain with strict anti-duplicate & 1-NPC-1-room + lock protection
   const curLoc = parsed.data.currentLocation;
+  let finalNode = null;
   if (curLoc) {
     const rawChain =
       Array.isArray(curLoc.path) && curLoc.path.length
@@ -1125,7 +1225,6 @@ export async function scanWorldSeparateLane({ apiConfig, chatId, chatMessages = 
         : [curLoc.parentName, curLoc.name].map((s) => String(s || '').trim()).filter(Boolean);
 
     let parentId = '';
-    let finalNode = null;
     for (let i = 0; i < rawChain.length; i++) {
       const segName = rawChain[i];
       const isLeaf = i === rawChain.length - 1;
@@ -1139,7 +1238,7 @@ export async function scanWorldSeparateLane({ apiConfig, chatId, chatMessages = 
           pinned: i === 0 || isLeaf,
           iconType: i === 0 ? 'zone' : isLeaf ? 'room' : 'floor',
         },
-        { mergeOnDuplicate: true }
+        { mergeOnDuplicate: true, respectNpcLocks: true }
       );
       w = up.world;
       if (up.node) {
@@ -1155,20 +1254,58 @@ export async function scanWorldSeparateLane({ apiConfig, chatId, chatMessages = 
     }
   }
 
-  // 2. Upsert Inventory / Body / Wardrobe / Env (dedup by normalized name + owner)
+  // 1b. Apply multi-room NPC placements (when autoPlaceMode !== 'manual'), respecting lockedNpcPositions
+  let placedCount = 0;
+  if (w.autoPlaceMode !== 'manual' && Array.isArray(parsed.data.npcPlacements) && parsed.data.npcPlacements.length) {
+    const placedRes = applyNpcPlacements(w, parsed.data.npcPlacements, { respectLocks: true });
+    w = placedRes.world;
+    placedCount = placedRes.placedCount;
+  }
+
+  // 2. Upsert Room Dropped Items (linked to locationId)
+  let droppedCount = 0;
+  if (Array.isArray(parsed.data.droppedItems)) {
+    for (const drop of parsed.data.droppedItems) {
+      if (!drop?.name) continue;
+      const targetLocName = normalizeLocationName(drop.locationName || '');
+      const matchedLoc = targetLocName
+        ? w.locations.find((l) => normalizeLocationName(l.name) === targetLocName)
+        : null;
+      const locId = matchedLoc?.id || finalNode?.id || w.currentLocationId || '';
+      if (!locId) continue;
+      const normName = normalizeLocationName(drop.name);
+      const alreadyInRoom = w.inventory.some(
+        (x) => x.locationId === locId && normalizeLocationName(x.name) === normName
+      );
+      if (!alreadyInRoom) {
+        const dropRes = dropItemInRoom(w, {
+          name: drop.name,
+          description: drop.description || '',
+          qty: Number(drop.qty) || 1,
+          locationId: locId,
+        });
+        w = dropRes.world;
+        droppedCount += 1;
+      }
+    }
+  }
+
+  // 3. Upsert Inventory / Body / Wardrobe / Env (dedup by normalized name + owner)
   let addedInv = 0;
   for (const item of parsed.data.inventory || []) {
     if (!item?.name) continue;
     const owner = item.owner || 'ฉากกลาง';
     const normItem = normalizeLocationName(item.name);
-    const exists = w.inventory.some((x) => normalizeLocationName(x.name) === normItem && x.owner === owner);
+    const exists = w.inventory.some(
+      (x) => !x.locationId && normalizeLocationName(x.name) === normItem && x.owner === owner
+    );
     if (!exists) {
       w.inventory.unshift(createWorldInventoryItem({ ...item, owner }));
       addedInv += 1;
     }
   }
 
-  // 3. Upsert KB (dedup by normalized name)
+  // 4. Upsert KB (dedup by normalized name)
   let addedKb = 0;
   for (const item of parsed.data.kbEntries || []) {
     if (!item?.name) continue;
@@ -1180,10 +1317,11 @@ export async function scanWorldSeparateLane({ apiConfig, chatId, chatMessages = 
     }
   }
 
+  const currentLocationName = finalNode?.name || w.liveScene.location || '';
   state.world = w;
   await storage.saveChatState(chatId, state);
-  eventBus.emit('world:updated', { chatId, addedInv, addedKb });
-  return { world: w, addedInv, addedKb };
+  eventBus.emit('world:updated', { chatId, currentLocationName, placedCount, droppedCount, addedInv, addedKb });
+  return { world: w, currentLocationName, placedCount, droppedCount, addedInv, addedKb };
 }
 
 /**
@@ -1231,3 +1369,343 @@ export function buildWorldLorebookEntries(worldData) {
 export async function exportWorldToLorebook(worldData, worldName = '') {
   return exportEntriesToLorebook(worldName, buildWorldLorebookEntries(worldData));
 }
+
+/* ──────────────────────── WORLD ATLAS v4: LIVE NPC TOKENS & AI AUTO-PLACEMENT ──────────────────────── */
+
+const NPC_TOKEN_PALETTE = ['#f9a8d4', '#7dd3fc', '#fde68a', '#86efac', '#c4b5fd', '#fdba74', '#67e8f9', '#fca5a5'];
+
+export function buildNpcTokenMeta(name = '') {
+  const clean = String(name || '').trim();
+  const isPlayer = /^(ผู้เล่น|คุณ|user|player|me|ฉัน|เรา)$/i.test(clean);
+  if (isPlayer) {
+    return { name: clean, initial: '★', color: '#38bdf8', isPlayer: true };
+  }
+  let hash = 0;
+  for (let i = 0; i < clean.length; i++) hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
+  return {
+    name: clean,
+    initial: Array.from(clean)[0] || '?',
+    color: NPC_TOKEN_PALETTE[hash % NPC_TOKEN_PALETTE.length],
+    isPlayer: false,
+  };
+}
+
+/**
+ * Move an NPC token atomically to a target location (enforces 1-character-1-room consistency).
+ * Pass targetLocId = '__unplaced__' or '' to remove the NPC from the map.
+ * @param {any} worldData
+ * @param {string} npcName
+ * @param {string} targetLocId
+ */
+export function moveNpcToLocation(worldData, npcName = '', targetLocId = '') {
+  const w = ensureWorldStateShape(worldData);
+  const who = String(npcName || '').trim();
+  if (!who) return w;
+
+  const nextLocations = w.locations.map((loc) => {
+    const cleaned = (Array.isArray(loc.present) ? loc.present : []).filter((p) => String(p || '').trim() !== who);
+    if (targetLocId && targetLocId !== '__unplaced__' && loc.id === targetLocId) {
+      return { ...loc, present: [...cleaned, who], updatedAt: Date.now() };
+    }
+    return cleaned.length !== (loc.present || []).length ? { ...loc, present: cleaned } : loc;
+  });
+
+  return { ...w, locations: nextLocations, npcPlacementsUpdatedAt: Date.now() };
+}
+
+/**
+ * Toggle Pin/Lock on an NPC's map placement so Auto-Scan / Piggyback / AI Auto-Place won't move them.
+ */
+export function toggleNpcPlacementLock(worldData, npcName = '') {
+  const w = ensureWorldStateShape(worldData);
+  const who = String(npcName || '').trim();
+  if (!who) return { world: w, locked: false };
+  const set = new Set(w.lockedNpcPositions || []);
+  let locked = false;
+  if (set.has(who)) {
+    set.delete(who);
+    locked = false;
+  } else {
+    set.add(who);
+    locked = true;
+  }
+  return { world: { ...w, lockedNpcPositions: [...set] }, locked };
+}
+
+/**
+ * List items currently dropped/placed inside a specific Blueprint room.
+ */
+export function getRoomDroppedItems(worldData, locId = '') {
+  const w = ensureWorldStateShape(worldData);
+  if (!locId) return [];
+  return w.inventory.filter((it) => it && it.locationId === locId);
+}
+
+/**
+ * Drop an existing inventory item (by itemId) or create a new item directly inside a specific room.
+ * Deduplicates by normalized item name within the same room.
+ */
+export function dropItemInRoom(worldData, { itemId = '', name = '', description = '', qty = 1, locationId = '' } = {}) {
+  const w = ensureWorldStateShape(worldData);
+  const cleanLocId = String(locationId || '').trim();
+  if (!cleanLocId || !w.locations.some((l) => l.id === cleanLocId)) {
+    return { world: w, item: null, changed: false };
+  }
+
+  if (itemId) {
+    let targetItem = null;
+    const nextInv = w.inventory.map((it) => {
+      if (it.id !== itemId) return it;
+      targetItem = { ...it, locationId: cleanLocId, owner: 'วางในห้อง', equipped: false, updatedAt: Date.now() };
+      return targetItem;
+    });
+    return { world: { ...w, inventory: nextInv }, item: targetItem, changed: Boolean(targetItem) };
+  }
+
+  const cleanName = String(name || '').trim();
+  if (!cleanName) return { world: w, item: null, changed: false };
+  const norm = normalizeLocationName(cleanName);
+  const existing = w.inventory.find((it) => it.locationId === cleanLocId && normalizeLocationName(it.name) === norm);
+  if (existing) {
+    const merged = {
+      ...existing,
+      description: description?.trim() ? description.trim() : existing.description,
+      qty: Math.max(1, (Number(existing.qty) || 1) + Math.max(0, Number(qty) || 0)),
+      updatedAt: Date.now(),
+    };
+    const nextInv = w.inventory.map((it) => (it.id === existing.id ? merged : it));
+    return { world: { ...w, inventory: nextInv }, item: merged, changed: true };
+  }
+
+  const created = createWorldInventoryItem({
+    name: cleanName,
+    description,
+    qty,
+    kind: 'item',
+    owner: 'วางในห้อง',
+    locationId: cleanLocId,
+  });
+  return { world: { ...w, inventory: [created, ...w.inventory] }, item: created, changed: true };
+}
+
+/**
+ * Pick up a room-dropped item back into a character's inventory bag.
+ */
+export function pickUpRoomItem(worldData, itemId = '', newOwner = 'ผู้เล่น') {
+  const w = ensureWorldStateShape(worldData);
+  if (!itemId) return { world: w, item: null, changed: false };
+  let picked = null;
+  const nextInv = w.inventory.map((it) => {
+    if (it.id !== itemId) return it;
+    picked = { ...it, locationId: '', owner: String(newOwner || 'ผู้เล่น').trim(), updatedAt: Date.now() };
+    return picked;
+  });
+  return { world: { ...w, inventory: nextInv }, item: picked, changed: Boolean(picked) };
+}
+
+/**
+ * Apply batch NPC placements [{ name, location }] onto the World Atlas with anti-duplicate room resolution.
+ * Respects `lockedNpcPositions` when `respectLocks` is true (default).
+ * @param {any} worldData
+ * @param {Array<{ name?: string, who?: string, location?: string, at?: string, parentHint?: string }>} placements
+ * @param {{ createMissingRooms?: boolean, respectLocks?: boolean }} [opts]
+ */
+export function applyNpcPlacements(worldData, placements = [], { createMissingRooms = true, respectLocks = true } = {}) {
+  let w = ensureWorldStateShape(worldData);
+  const lockedSet = new Set(respectLocks ? w.lockedNpcPositions || [] : []);
+  let placedCount = 0;
+  let skippedLocked = 0;
+  let createdRooms = 0;
+
+  for (const item of Array.isArray(placements) ? placements : []) {
+    const who = String(item?.name || item?.who || '').trim();
+    const locName = String(item?.location || item?.at || '').trim();
+    if (!who || !locName) continue;
+    if (lockedSet.has(who)) {
+      skippedLocked += 1;
+      continue;
+    }
+
+    let target = findDuplicateLocation(w.locations, locName);
+    if (!target) {
+      // Soft substring match against existing rooms before creating a new node
+      const targetNorm = normalizeLocationName(locName);
+      target =
+        w.locations.find((l) => {
+          const ln = normalizeLocationName(l.name);
+          return ln && targetNorm && (ln.includes(targetNorm) || targetNorm.includes(ln));
+        }) || null;
+    }
+
+    if (!target && createMissingRooms) {
+      let parentId = '';
+      if (item?.parentHint) {
+        const parentNode = findDuplicateLocation(w.locations, item.parentHint);
+        if (parentNode) parentId = parentNode.id;
+      }
+      const up = upsertWorldLocation(w, { name: locName, parentId, iconType: parentId ? 'room' : 'zone' }, { mergeOnDuplicate: true });
+      w = up.world;
+      target = up.node;
+      if (target && !up.wasMerged) createdRooms += 1;
+    }
+
+    if (target) {
+      w = moveNpcToLocation(w, who, target.id);
+      placedCount += 1;
+    }
+  }
+
+  return { world: w, placedCount, skippedLocked, createdRooms };
+}
+
+/**
+ * Zero-API local smart NPC auto-placement: scans recent messages (newest first) for NPC + room co-occurrences.
+ * Falls back to currentLocationId for NPCs mentioned in the latest reply without another room clue.
+ * Respects `lockedNpcPositions` so user-locked NPCs stay put.
+ * @param {any} worldData
+ * @param {any[]} [chatMessages]
+ * @param {string[]} [knownNpcNames]
+ */
+export function inferLocalNpcPlacements(worldData, chatMessages = [], knownNpcNames = []) {
+  let w = ensureWorldStateShape(worldData);
+  if (!w.locations.length) return { world: w, placedCount: 0, skippedLocked: 0, assignments: [] };
+
+  const lockedSet = new Set(w.lockedNpcPositions || []);
+  const names = Array.from(
+    new Set(
+      [
+        ...(Array.isArray(knownNpcNames) ? knownNpcNames : []),
+        ...w.locations.flatMap((l) => (Array.isArray(l.present) ? l.present : [])),
+      ]
+        .map((s) => String(s || '').trim())
+        .filter(Boolean)
+    )
+  );
+  if (!names.length) return { world: w, placedCount: 0, skippedLocked: 0, assignments: [] };
+
+  // Sort locations longest-name-first so "ห้องนั่งเล่น" matches before "ห้อง"
+  const sortedLocs = [...w.locations].sort((a, b) => String(b.name || '').length - String(a.name || '').length);
+  const recent = (Array.isArray(chatMessages) ? chatMessages : [])
+    .filter((m) => m && !m.is_system && typeof m.mes === 'string' && m.mes.trim())
+    .slice(-16)
+    .reverse();
+
+  const assignments = [];
+  const placedSet = new Set();
+  let skippedLocked = 0;
+
+  for (const who of names) {
+    if (lockedSet.has(who)) {
+      skippedLocked += 1;
+      continue;
+    }
+    let matchedLoc = null;
+    let mentionedAtAll = false;
+    for (const msg of recent) {
+      const txt = msg.mes;
+      if (!txt.includes(who)) continue;
+      mentionedAtAll = true;
+      for (const loc of sortedLocs) {
+        if (loc.name && txt.includes(loc.name)) {
+          matchedLoc = loc;
+          break;
+        }
+      }
+      if (matchedLoc) break;
+    }
+
+    if (!matchedLoc && mentionedAtAll && w.currentLocationId) {
+      matchedLoc = w.locations.find((l) => l.id === w.currentLocationId) || null;
+    }
+
+    if (matchedLoc) {
+      w = moveNpcToLocation(w, who, matchedLoc.id);
+      assignments.push({ name: who, location: matchedLoc.name, locationId: matchedLoc.id });
+      placedSet.add(who);
+    }
+  }
+
+  return { world: w, placedCount: placedSet.size, skippedLocked, assignments };
+}
+
+/**
+ * Separate-Lane AI Auto-Placement: assigns every known NPC to the best room on the Blueprint Map.
+ */
+export async function autoPlaceNpcsSeparateLane({
+  apiConfig,
+  worldData = null,
+  chatId = '',
+  chatMessages = [],
+  knownNpcNames = [],
+  scanDepth = 12,
+}) {
+  const state = chatId ? await storage.loadChatState(chatId) : null;
+  let w = ensureWorldStateShape(worldData || state?.world || {});
+  const lockedSet = new Set(w.lockedNpcPositions || []);
+  const castNames = Array.from(
+    new Set(
+      [
+        ...(Array.isArray(knownNpcNames) ? knownNpcNames : []),
+        ...Object.keys(state?.relations?.npcs || {}),
+        ...w.locations.flatMap((l) => (Array.isArray(l.present) ? l.present : [])),
+      ]
+        .map((s) => String(s || '').trim())
+        .filter((s) => s && !lockedSet.has(s))
+    )
+  );
+  if (!castNames.length) throw new Error('ยังไม่มีรายชื่อตัวละคร (ที่ไม่ได้ล็อกตำแหน่ง) ให้จัดวางบนแผนที่');
+
+  const depth = Math.max(4, Math.min(30, Number(scanDepth) || 12));
+  const recent = (chatMessages || [])
+    .filter((m) => m && !m.is_system && typeof m.mes === 'string' && m.mes.trim())
+    .slice(-depth)
+    .map((m) => `${m.name || (m.is_user ? 'User' : 'Char')}: ${m.mes.trim().slice(0, 420)}`)
+    .join('\n---\n');
+
+  const existingTree = buildLocationAtlasTreeLines(w).join('\n');
+  const settings = storage.getGlobalSettings();
+  let lorebookText = '';
+  if (isLorebookReadEnabled(settings, 'world')) {
+    const lb = await readActiveLorebookContext({
+      chatText: `${castNames.join(', ')}\n${existingTree}\n${recent}`,
+      maxTokens: Math.min(1600, Number(settings.lorebook?.readTokenBudget) || 1400),
+      enabled: true,
+    });
+    lorebookText = lb.text || '';
+  }
+
+  const systemPrompt = [
+    'คุณคือผู้ช่วยจัดวางตำแหน่งตัวละครบนแผนที่ (SillyCore World Atlas v4.1)',
+    'ระบุว่าตัวละครแต่ละคนอยู่ที่ห้อง/สถานที่ใดในตอนนี้จาก [ผังสถานที่เดิม] และบทสนทนาล่าสุด',
+    'กติกาเคร่งครัด: ใช้ชื่อสถานที่จาก [ผังสถานที่เดิม] ก่อนเสมอ หากยังไม่มีห้องนั้นจึงตั้งชื่อห้องใหม่ได้และระบุ parentHint',
+    'ตอบเป็น JSON Array เท่านั้น ไม่มี markdown fence:',
+    '[{"who":"ชื่อตัวละคร","at":"ชื่อสถานที่ที่ตัวละครอยู่","parentHint":"ชื่อโซนแม่ถ้าเป็นห้องใหม่"}]',
+  ].join('\n');
+
+  const userPrompt = [
+    `[รายชื่อตัวละครทั้งหมด]\n${castNames.join(', ')}`,
+    `[ผังสถานที่เดิม]\n${existingTree || '(ยังไม่มี)'}`,
+    lorebookText ? `[ACTIVE LOREBOOK]\n${lorebookText}` : '',
+    `[บทสนทนาล่าสุด (${depth} ข้อความ)]\n${recent || '(ยังไม่มีบทสนทนา)'}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const res = await runSeparateLaneRequest({ systemPrompt, userPrompt, apiConfig, lane: 'scanner', moduleId: 'world', maxTokens: 1200, temperature: 0.25 });
+  const parsed = parseTolerantJSON(res.content);
+  if (!parsed.ok || !Array.isArray(parsed.data)) {
+    throw new Error('AI จัดวางตำแหน่งไม่สำเร็จ — ลองใหม่อีกครั้ง');
+  }
+
+  const applied = applyNpcPlacements(w, parsed.data, { createMissingRooms: true, respectLocks: true });
+  w = applied.world;
+
+  if (chatId && state) {
+    state.world = w;
+    await storage.saveChatState(chatId, state);
+    eventBus.emit('world:updated', { chatId, placedCount: applied.placedCount });
+  }
+
+  return applied;
+}
+
