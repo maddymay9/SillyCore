@@ -42,6 +42,10 @@ export function createDefaultGlobalSettings() {
     language: 'th',
     storageMode: 'indexeddb',
     showQuickBar: true,
+    sfx: {
+      enabled: false, // Off by default — Optional Tactile SFX
+      volume: 0.35,
+    },
     // Dual-Lane & Piggyback config
     api: {
       laneMode: 'profile', // 'profile' | 'custom' | 'native'
@@ -57,6 +61,10 @@ export function createDefaultGlobalSettings() {
       enabled: true,
       targetWorldName: '', // '' or '__active__' uses Character/Chat active Lorebook
       readTokenBudget: 1800, // 300-12000
+      filterMode: 'auto', // 'auto' | 'selective'
+      selectedBooks: [], // Active book whitelist when filterMode === 'selective'
+      priorityBooks: [], // High-priority books (boosted & protected from early trim)
+      excludedBooks: [], // Explicitly muted books even in 'auto' mode
       readByModule: {
         phone: true,
         replyStudio: true,
@@ -98,6 +106,9 @@ export function createDefaultGlobalSettings() {
       lengthCustom: '',
       customText: '',
       includeTimelineHooks: true,
+      pacing: 'rising', // 'calm' | 'rising' | 'tense' | 'climax' | 'cooldown'
+      autoPacingHint: true,
+      selectedHookIds: [],
     },
     enhance: {
       presetId: 'slow_burn', // 'none' | 'slow_burn' | 'high_drama' | 'mystery' | 'action' | 'slice_of_life'
@@ -331,10 +342,14 @@ class SillyCoreStorageAdapter {
     const merged = {
       ...defaults,
       ...(saved || {}),
+      sfx: { ...defaults.sfx, ...(saved?.sfx || {}) },
       api: { ...defaults.api, ...(saved?.api || {}) },
       lorebook: {
         ...defaults.lorebook,
         ...(saved?.lorebook || {}),
+        selectedBooks: Array.isArray(saved?.lorebook?.selectedBooks) ? saved.lorebook.selectedBooks : defaults.lorebook.selectedBooks,
+        priorityBooks: Array.isArray(saved?.lorebook?.priorityBooks) ? saved.lorebook.priorityBooks : defaults.lorebook.priorityBooks,
+        excludedBooks: Array.isArray(saved?.lorebook?.excludedBooks) ? saved.lorebook.excludedBooks : defaults.lorebook.excludedBooks,
         readByModule: {
           ...defaults.lorebook.readByModule,
           ...(saved?.lorebook?.readByModule || {}),

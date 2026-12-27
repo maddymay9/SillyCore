@@ -78,6 +78,73 @@ export const DIRECTOR_POVS = {
 export const DIRECTOR_SCAN_DEPTHS = [5, 10, 15, 20, 30, 50, 100];
 export const DIRECTOR_COUNT_OPTIONS = [2, 3, 4, 5, 6, 8];
 
+export const DIRECTOR_PACING_STAGES = [
+  {
+    id: 'calm',
+    level: 1,
+    short: 'สงบ',
+    label: 'สงบ / ปูบรรยากาศ',
+    color: '#38bdf8',
+    guide: 'คุมจังหวะให้นุ่มนวล เน้นบทสนทนาใกล้ชิด ความสัมพันธ์ และรายละเอียดรอบตัว ห้ามโยนวิกฤตหรือดราม่าหนักกะทันหัน',
+  },
+  {
+    id: 'rising',
+    level: 2,
+    short: 'ก่อตัว',
+    label: 'ก่อตัว / หยอดปม',
+    color: '#10b981',
+    guide: 'ค่อยๆ หยอดเบาะแส เงื่อนไขใหม่ หรือความขัดแย้งระดับกลางที่ชวนให้เรื่องเดินหน้าและน่าติดตาม',
+  },
+  {
+    id: 'tense',
+    level: 3,
+    short: 'ตึงเครียด',
+    label: 'ตึงเครียด / กดดัน',
+    color: '#f59e0b',
+    guide: 'ยกระดับเดิมพัน เส้นตาย ความลับจวนแตก หรือการเผชิญหน้าที่บีบให้ตัวละครต้องตัดสินใจทันที',
+  },
+  {
+    id: 'climax',
+    level: 4,
+    short: 'ไคลแมกซ์',
+    label: 'ไคลแมกซ์ / จุดแตกหัก',
+    color: '#f43f5e',
+    guide: 'จัดเต็มจุดเปลี่ยนสำคัญของบท การเปิดโปงความจริง หรือการเผชิญหน้าชี้ชะตาที่ส่งผลต่อเรื่องระยะยาว',
+  },
+  {
+    id: 'cooldown',
+    level: 5,
+    short: 'ผ่อนคลาย',
+    label: 'ผ่อนคลาย / หลังพายุ',
+    color: '#a78bfa',
+    guide: 'พักหายใจหลังเหตุการณ์หนัก เยียวยาความรู้สึก เก็บตกผลกระทบ และวางเมล็ดพันธุ์เบาๆ สำหรับบทถัดไป',
+  },
+];
+
+export function getPacingStage(pacingId = 'rising') {
+  return DIRECTOR_PACING_STAGES.find((p) => p.id === pacingId) || DIRECTOR_PACING_STAGES[1];
+}
+
+/**
+ * Suggests the next dramatic pacing stage to avoid monotone or back-to-back climax fatigue.
+ */
+export function recommendNextPacing(currentPacing = 'rising', recentHistory = []) {
+  const recentPacings = (recentHistory || []).slice(0, 2).map((h) => h?.pacing).filter(Boolean);
+  if (currentPacing === 'climax' || recentPacings[0] === 'climax') {
+    return { nextId: 'cooldown', reason: 'เพิ่งผ่านจุดไคลแมกซ์ แนะนำให้ผ่อนคลายเก็บตกอารมณ์ก่อนขึ้นบทใหม่' };
+  }
+  if (currentPacing === 'tense' && recentPacings[0] === 'tense') {
+    return { nextId: 'climax', reason: 'ความตึงเครียดสะสมต่อเนื่อง 2 รอบแล้ว เหมาะสำหรับจุดแตกหักหรือเริ่มคลี่คลาย' };
+  }
+  if (currentPacing === 'cooldown') {
+    return { nextId: 'calm', reason: 'หลังช่วงพักหายใจ สามารถกลับสู่บรรยากาศสงบหรือเริ่มปูเรื่องใหม่ได้เนียน' };
+  }
+  if (currentPacing === 'calm') {
+    return { nextId: 'rising', reason: 'บรรยากาศนิ่งพอสมควรแล้ว แนะนำหยอดปมเล็กๆ ให้เรื่องมีแรงส่งต่อ' };
+  }
+  return { nextId: 'tense', reason: 'ปมเรื่องกำลังก่อตัวดี สามารถเร่งความกดดันขึ้นอีกระดับได้' };
+}
+
 export function computeDirectorMaxTokens({ count = 4, length = 'medium', timeskip = true, userMaxTokens = 4096 }) {
   const perCut = DIRECTOR_LENGTHS[length]?.tokensPerCut || 360;
   const tsMult = timeskip ? 1.8 : 1;
@@ -138,7 +205,7 @@ export function normalizeDirectorResult(result) {
 }
 
 /**
- * @param {{ chatMessages?: any[], chatState?: any, mode?: string, pov?: string, timeskip?: boolean, scanDepth?: number, count?: number, length?: string, lengthCustom?: string, customNote?: string, includeTimelineHooks?: boolean, userName?: string, charName?: string }} opts
+ * @param {{ chatMessages?: any[], chatState?: any, mode?: string, pov?: string, timeskip?: boolean, scanDepth?: number, count?: number, length?: string, lengthCustom?: string, customNote?: string, includeTimelineHooks?: boolean, pacing?: string, selectedHookIds?: string[], userName?: string, charName?: string, lorebookText?: string }} opts
  */
 export function buildDirectorPrompt({
   chatMessages = [],
@@ -152,6 +219,8 @@ export function buildDirectorPrompt({
   lengthCustom = '',
   customNote = '',
   includeTimelineHooks = true,
+  pacing = 'rising',
+  selectedHookIds = [],
   userName = 'User',
   charName = 'Character',
   lorebookText = '',
@@ -168,13 +237,23 @@ export function buildDirectorPrompt({
     })
     .join('\n---\n');
 
-  const openAnchors = includeTimelineHooks
-    ? (chatState?.timeline?.anchors || [])
-        .filter((a) => a.status !== 'resolved')
-        .slice(0, 10)
-        .map((a) => `- [${a.type}] ${a.text}`)
-        .join('\n')
-    : '';
+  const allOpenAnchors = (chatState?.timeline?.anchors || []).filter((a) => a && a.status !== 'resolved');
+  const selectedSet = new Set(Array.isArray(selectedHookIds) ? selectedHookIds : []);
+  const targetedAnchors = selectedSet.size > 0
+    ? allOpenAnchors.filter((a) => selectedSet.has(a.id))
+    : [];
+  const otherAnchors = includeTimelineHooks
+    ? allOpenAnchors.filter((a) => !selectedSet.has(a.id)).slice(0, 8)
+    : [];
+
+  const targetedHooksText = targetedAnchors
+    .map((a) => `- ★ [${a.type}] ${a.text}`)
+    .join('\n');
+  const openAnchors = otherAnchors
+    .map((a) => `- [${a.type}] ${a.text}`)
+    .join('\n');
+
+  const pacingMeta = getPacingStage(pacing);
 
   const clock = chatState?.storyClock || {};
   const scene = chatState?.world?.liveScene || {};
@@ -218,19 +297,23 @@ export function buildDirectorPrompt({
 skip_type: immediate=เหตุการณ์แทรก/ตัดฉากทันที, short=ข้ามเวลาสั้น (ชั่วโมง/วัน), long=ข้ามเวลายาว (สัปดาห์/เดือน/ปี)`;
 
   const systemPrompt = [
-    'คุณคือผู้กำกับฉากโรลเพลย์ระดับมืออาชีพ (SillyCore Director v2.1) ที่เข้าใจปมเรื่อง จังหวะดราม่า และการเล่าเรื่องอย่างลึกซึ้ง',
+    'คุณคือผู้กำกับฉากโรลเพลย์ระดับมืออาชีพ (SillyCore Director v3) ที่เข้าใจปมเรื่อง จังหวะดราม่า (Story Pacing) และการเล่าเรื่องอย่างลึกซึ้ง',
     `โหมดที่เลือก: ${modeMeta.label} — ${modeMeta.desc}`,
+    `ระดับจังหวะเรื่อง (Story Pacing / Tension Meter): ${pacingMeta.label} — ${pacingMeta.guide}`,
     `มุมมองการบรรยาย (POV): ${povMeta.label} (${povMeta.hint.replace(/\{\{user\}\}/g, userName).replace(/\{\{char\}\}/g, charName)})`,
     `ความยาวคำบรรยายต่อตัวเลือก: ${lengthGuide}`,
     `Time Skip: ${timeskipInstruction}`,
     `จำนวนตัวเลือกทั้งหมดรวมทุกหมวด: ${count} ตัวเลือก`,
-    'กฎเหล็ก: เชื่อมโยงกับช่วงท้ายของบทสนทนาล่าสุดและปมค้างใน Timeline ห้ามขัดแย้งกับเหตุการณ์ที่เพิ่งเกิดขึ้น',
+    targetedHooksText
+      ? 'กฎเหล็ก (Targeted Hooks): ผู้เล่นเจาะจงเลือกปมเรื่องด้านล่างไว้แล้ว ต้องหยิบปมเป้าหมายเหล่านั้นมาขยี้หรือต่อยอดโดยตรงอย่างน้อย 2 ตัวเลือก!'
+      : 'กฎเหล็ก: เชื่อมโยงกับช่วงท้ายของบทสนทนาล่าสุดและปมค้างใน Timeline ห้ามขัดแย้งกับเหตุการณ์ที่เพิ่งเกิดขึ้น',
     schemaBlock,
   ].join('\n');
 
   const userPrompt = [
     `[สถานะฉากและปฏิทินปัจจุบัน]\n${sceneSummary || 'ยังไม่ระบุเวลา/สถานที่'}`,
-    openAnchors ? `[ปมเรื่อง/คำสัญญา/แผนการที่ยังค้างอยู่ (Timeline)]\n${openAnchors}` : '',
+    targetedHooksText ? `[★ ปมเรื่องเป้าหมายที่ผู้เล่นเลือกขยี้ในเทิร์นนี้ (TARGETED HOOKS)]\n${targetedHooksText}` : '',
+    openAnchors ? `[ปมเรื่อง/คำสัญญา/แผนการอื่นที่ยังค้างอยู่ (Timeline)]\n${openAnchors}` : '',
     lorebookText ? `[ACTIVE LOREBOOK — ข้อมูลโลกและตัวละครสำคัญ]\n${lorebookText}` : '',
     `[บทสนทนาล่าสุด (${selected.length} ข้อความที่สแกน)]\n${recent || '(ยังไม่มีบทสนทนา)'}`,
     customNote.trim() ? `[คำสั่งเฉพาะจากผู้เล่น]\n${customNote.trim()}` : '',
@@ -238,7 +321,13 @@ skip_type: immediate=เหตุการณ์แทรก/ตัดฉาก�
     .filter(Boolean)
     .join('\n\n');
 
-  return { systemPrompt, userPrompt, scannedCount: selected.length };
+  return {
+    systemPrompt,
+    userPrompt,
+    scannedCount: selected.length,
+    pacing: pacingMeta,
+    targetedCount: targetedAnchors.length,
+  };
 }
 
 export async function generateDirectorSceneOptions({
@@ -256,6 +345,8 @@ export async function generateDirectorSceneOptions({
   lengthCustom = '',
   customNote = '',
   includeTimelineHooks = true,
+  pacing = 'rising',
+  selectedHookIds = [],
   userName = 'User',
   charName = 'Character',
 }) {
@@ -284,6 +375,8 @@ export async function generateDirectorSceneOptions({
     lengthCustom,
     customNote,
     includeTimelineHooks,
+    pacing,
+    selectedHookIds,
     userName,
     charName,
     lorebookText,
@@ -300,7 +393,7 @@ export async function generateDirectorSceneOptions({
 
   const parsed = parseTolerantJSON(res.content);
   if (parsed.ok && parsed.data && (Array.isArray(parsed.data.categories) || Array.isArray(parsed.data.options))) {
-    const normalized = normalizeDirectorResult(parsed.data);
+    const normalized = { ...normalizeDirectorResult(parsed.data), pacing };
     if (chatId) {
       await saveDirectorHistory(chatId, normalized);
     }

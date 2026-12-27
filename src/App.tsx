@@ -26,6 +26,10 @@ import {
   CheckCircle2,
   AlertTriangle,
   ShieldCheck,
+  Volume2,
+  Star,
+  Sparkles,
+  GitCompare,
 } from 'lucide-react';
 import {
   APP_VERSION,
@@ -48,24 +52,33 @@ import { inspectLegacyTavernHelperJson } from '../sillycore-extension/src/core/m
 import {
   LOREBOOK_SYSTEM_MATRIX,
   isLorebookReadEnabled,
+  listAvailableLorebooksWithState,
+  readActiveLorebookContext,
+  previewLorebookExportDiff,
+  exportEntriesToLorebook,
+  extractCanonFromActiveLorebooks,
   runReleaseHealthCheck,
 } from '../sillycore-extension/src/core/lorebook.js';
+import { playSfx, playSfxPreview, SFX_TYPES } from '../sillycore-extension/src/core/sfx.js';
 import {
   createDefaultEnhanceConfig,
   syncEnhanceInjection,
 } from '../sillycore-extension/src/modules/enhance.js';
 import {
   buildRelationsBehavioralDirective,
-  exportRelationsToLorebook,
+  buildRelationsLorebookEntries,
+  createRelationProfile,
 } from '../sillycore-extension/src/modules/relations.js';
 import {
   buildWorldStateDirective,
-  exportWorldToLorebook,
+  buildWorldLorebookEntries,
+  upsertWorldLocation,
+  ensureWorldStateShape,
 } from '../sillycore-extension/src/modules/worldState.js';
 import { createDefaultProseConfig, syncProseInjection } from '../sillycore-extension/src/modules/prose.js';
 import {
   buildTimelineDirective,
-  exportTimelineToLorebook,
+  buildTimelineLorebookEntries,
 } from '../sillycore-extension/src/modules/timeline.js';
 import { buildPhoneDirective } from '../sillycore-extension/src/modules/phone.js';
 import {
@@ -121,6 +134,69 @@ const APP_TILES = [
   { id: 'control', label: 'Settings', icon: Sliders, grad: 'linear-gradient(135deg,#64748b,#334155)', moduleId: null },
 ] as const;
 
+// Workbench-only sample ST Lorebooks for interactive Phase 5.1 preview (never inside sillycore-extension/src)
+const WORKBENCH_DEMO_LOREBOOKS = [
+  {
+    name: 'Canon_บ้านและย่านหลัก',
+    source: 'character',
+    entries: [
+      {
+        comment: '[Location] บ้านทาวน์เฮ้าส์',
+        key: ['บ้านทาวน์เฮ้าส์', 'บ้าน'],
+        content: 'ทาวน์เฮ้าส์ 2 ชั้นสไตล์โมเดิร์นอบอุ่นในหมู่บ้านจัดสรร (ฉบับเก่าใน Lorebook — ยังไม่มีรายละเอียดห้องย่อยล่าสุด)',
+        constant: true,
+      },
+      {
+        comment: '[Location] คาเฟ่เรือนกระจกซอย 4',
+        key: ['คาเฟ่', 'เรือนกระจก', 'ซอย 4'],
+        content: 'คาเฟ่เรือนกระจกเล็กๆ ปากซอย 4 กลิ่นกาแฟคั่วกลางอบอุ่น มีมุมโต๊ะริมหน้าต่างที่เงียบสงบสำหรับคุยเรื่องสำคัญ',
+      },
+      {
+        comment: '[Location] บ้านทาวน์เฮ้าส์ › สวนหลังบ้าน',
+        key: ['สวนหลังบ้าน', 'ระเบียงหลังบ้าน'],
+        content: 'สวนหินเล็กๆ หลังบ้าน มีโต๊ะไม้เตี้ยและไฟราวสีส้มอุ่น เหมาะสำหรับนั่งรับลมตอนกลางคืน',
+      },
+    ],
+  },
+  {
+    name: 'Cast_คนรอบตัวในเมือง',
+    source: 'chat',
+    entries: [
+      {
+        comment: '[NPC] พี่หมอก',
+        key: ['พี่หมอก', 'หมอก'],
+        content: 'ตัวละครสมทบ อาชีพบาริสต้าและเจ้าของคาเฟ่เรือนกระจก อายุ 29 ปี นิสัยอบอุ่น ขี้สังเกต รู้ข่าวความเคลื่อนไหวของคนในย่านนี้ดี',
+      },
+      {
+        comment: '[NPC] ทนายนที',
+        key: ['ทนายนที', 'นที'],
+        content: 'ตัวละครสมทบ อาชีพทนายความประจำตระกูล อายุ 36 ปี สุขุม พูดน้อย ถือเอกสารสัญญาสำคัญของครอบครัวไว้',
+      },
+      {
+        comment: '[Relation] คุณรินดา',
+        key: ['คุณรินดา', 'รินดา'],
+        content: 'คุณรินดา — ข้อมูลฉบับเก่าใน Lorebook ก่อนอัปเดตความสัมพันธ์ล่าสุด',
+      },
+    ],
+  },
+  {
+    name: 'WorldRules_กติกาและสถานที่เสริม',
+    source: 'global',
+    entries: [
+      {
+        comment: '[Location] อาคารสำนักงานเดอะสกาย › ชั้น 18 ห้องประชุมกระจก',
+        key: ['เดอะสกาย', 'ห้องประชุมกระจก'],
+        content: 'ห้องประชุมผนังกระจกรอบด้านบนชั้น 18 มองเห็นวิวเมืองยามค่ำคืน ใช้เจรจาธุรกิจและเปิดเผยความลับ',
+      },
+      {
+        comment: '[Lore] กติกาเวลาในเรื่อง',
+        key: ['เวลา', 'ปฏิทิน'],
+        content: 'เรื่องราวดำเนินในฤดูปลายฝนต้นหนาวของกรุงเทพฯ ทุกนัดหมายและแชทมือถือต้องตรงกับ Story Clock เสมอ',
+      },
+    ],
+  },
+];
+
 function ToggleSwitch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button
@@ -128,7 +204,10 @@ function ToggleSwitch({ checked, onChange, label }: { checked: boolean; onChange
       role="switch"
       aria-checked={checked}
       aria-label={label}
-      onClick={() => onChange(!checked)}
+      onClick={() => {
+        playSfx('toggle');
+        onChange(!checked);
+      }}
       className="relative inline-flex items-center shrink-0 cursor-pointer transition-colors"
       style={{
         width: 44,
@@ -174,6 +253,14 @@ export default function App() {
   const [legacyReport, setLegacyReport] = useState<any>(null);
   const [qaReport, setQaReport] = useState<any>(null);
   const [lorebookExportMsg, setLorebookExportMsg] = useState('');
+  const [lbBooksState, setLbBooksState] = useState<any[]>([]);
+  const [lbLivePreview, setLbLivePreview] = useState<{ tokens: number; entriesCount: number; priorityBooksUsed: string[] }>({
+    tokens: 0,
+    entriesCount: 0,
+    priorityBooksUsed: [],
+  });
+  const [lbDiff, setLbDiff] = useState<any>(null);
+  const [lbExtract, setLbExtract] = useState<any>(null);
 
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -199,6 +286,24 @@ export default function App() {
     }).then((report) => {
       if (alive) setQaReport(report);
     });
+    listAvailableLorebooksWithState(settings, WORKBENCH_DEMO_LOREBOOKS).then((list) => {
+      if (alive) setLbBooksState(list);
+    });
+    readActiveLorebookContext({
+      chatText: 'บ้าน คาเฟ่ ทนาย รินดา',
+      maxTokens: Number(settings.lorebook?.readTokenBudget) || 1800,
+      enabled: settings.lorebook?.enabled !== false,
+      settingsOverride: settings,
+      sampleBooks: WORKBENCH_DEMO_LOREBOOKS,
+    }).then((res) => {
+      if (alive) {
+        setLbLivePreview({
+          tokens: res.tokens || 0,
+          entriesCount: res.entryCount || 0,
+          priorityBooksUsed: res.priorityBooksUsed || [],
+        });
+      }
+    });
     return () => {
       alive = false;
     };
@@ -211,27 +316,95 @@ export default function App() {
     showToast(val ? 'เปิดแถบ Quick Select เหนือช่องแชทแล้ว' : 'ซ่อนแถบ Quick Select แล้ว — เปิดคืนได้ในหน้า Home หรือ Settings');
   };
 
-  const handleExportToLorebook = async (kind: 'world' | 'relations' | 'timeline') => {
-    const targetName = settings.lorebook?.targetWorldName || '';
-    const res =
+  const handleOpenExportDiff = async (kind: 'world' | 'relations' | 'timeline') => {
+    playSfx('tap');
+    const targetName = settings.lorebook?.targetWorldName || 'Canon_บ้านและย่านหลัก';
+    const entries =
       kind === 'world'
-        ? await exportWorldToLorebook(demoWorld, targetName)
+        ? buildWorldLorebookEntries(demoWorld)
         : kind === 'relations'
-          ? await exportRelationsToLorebook(demoRelations, targetName)
-          : await exportTimelineToLorebook(demoTimeline, targetName);
+          ? buildRelationsLorebookEntries(demoRelations)
+          : buildTimelineLorebookEntries(demoTimeline);
+    const existingFlat = WORKBENCH_DEMO_LOREBOOKS.flatMap((b) => b.entries);
+    const diff = await previewLorebookExportDiff({
+      worldName: targetName,
+      entries,
+      existingEntriesOverride: existingFlat,
+    });
+    setLbDiff({ kind, ...diff });
+    setLorebookExportMsg(
+      `พรีวิว Diff (${kind}): ใหม่ ${diff.counts.new} · อัปเดต ${diff.counts.update} · เหมือนเดิม ${diff.counts.unchanged}`
+    );
+  };
+
+  const handleConfirmExportDiff = async () => {
+    if (!lbDiff) return;
+    const picked = lbDiff.items.filter((i: any) => i.selected).map((i: any) => i.entry);
+    const res = await exportEntriesToLorebook(lbDiff.worldName, picked);
     setLorebookExportMsg(res.message);
     showToast(res.message);
+    if (res.ok) playSfx('success');
     if (res.ok && res.fallbackJson && res.mode === 'portable_json') {
       const blob = new Blob([JSON.stringify(res.fallbackJson, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${res.worldName || `SillyCore_${kind}`}.json`;
+      a.download = `${res.worldName || 'SillyCore_Lore'}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
     }
+    setLbDiff(null);
+  };
+
+  const handleExtractCanon = async () => {
+    playSfx('ping');
+    const res = await extractCanonFromActiveLorebooks({
+      settings,
+      sampleBooks: WORKBENCH_DEMO_LOREBOOKS,
+      useAI: false,
+    });
+    setLbExtract(res);
+    showToast(`สกัดสำเร็จ (0 API): พบ ${res.characters.length} ตัวละคร · ${res.locations.length} สถานที่`);
+  };
+
+  const handleImportExtractedCanon = () => {
+    if (!lbExtract) return;
+    let addedChars = 0;
+    const nextRels = { ...demoRelations };
+    for (const c of lbExtract.characters.filter((x: any) => x.selected)) {
+      if (!nextRels[c.name]) {
+        const prof = createRelationProfile(c.name, { role: c.role || 'supporting' });
+        if (c.summary) prof.lastThought = c.summary;
+        nextRels[c.name] = prof;
+        addedChars += 1;
+      }
+    }
+    let nextWorld = ensureWorldStateShape(demoWorld);
+    let addedLocs = 0;
+    for (const l of lbExtract.locations.filter((x: any) => x.selected)) {
+      let parentId = '';
+      if (l.parentHint) {
+        const pRes = upsertWorldLocation(nextWorld, { name: l.parentHint, description: '' });
+        nextWorld = pRes.world;
+        parentId = pRes.node?.id || '';
+      }
+      const res = upsertWorldLocation(nextWorld, {
+        name: l.name,
+        parentId,
+        description: l.description || '',
+      });
+      nextWorld = res.world;
+      if (!res.wasMerged && !res.duplicateBlocked) addedLocs += 1;
+    }
+    setDemoRelations(nextRels);
+    setDemoWorld(nextWorld);
+    setLbExtract(null);
+    playSfx('unlock');
+    const msg = `นำเข้าสำเร็จ: +${addedChars} ตัวละคร (Relations/Phone) · +${addedLocs} สถานที่ (World Atlas)`;
+    setLorebookExportMsg(msg);
+    showToast(msg);
   };
 
   // Sync live SillyCore Injector
@@ -814,33 +987,104 @@ export default function App() {
               )}
 
               {controlSubTab === 'themes' && (
-                <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
-                  <div>
-                    <h3 className="text-sm font-bold">8 Signature Themes (สไตล์ SillyCore)</h3>
-                    <p className="text-xs sc-text-muted mt-0.5">แตะเพื่อเปลี่ยนธีมกระจกฝ้าทันที (5 ธีมมืด + 3 ธีมสว่างพาสเทล)</p>
+                <div className="space-y-3">
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
+                    <div>
+                      <h3 className="text-sm font-bold">8 Signature Themes (สไตล์ SillyCore)</h3>
+                      <p className="text-xs sc-text-muted mt-0.5">แตะเพื่อเปลี่ยนธีมกระจกฝ้าทันที (5 ธีมมืด + 3 ธีมสว่างพาสเทล)</p>
+                    </div>
+                    <div className="grid grid-cols-4 gap-2">
+                      {THEME_SWATCHES.map((t) => {
+                        const active = settings.theme === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              playSfx('tap');
+                              changeTheme(t.id);
+                            }}
+                            className="flex flex-col items-center gap-1.5 py-2.5 px-1 rounded-xl border cursor-pointer transition-colors"
+                            style={{
+                              background: active ? 'var(--sc-surface-alt)' : 'var(--sc-card)',
+                              borderColor: active ? 'var(--sc-accent)' : 'var(--sc-border)',
+                            }}
+                          >
+                            <span
+                              className="w-6 h-6 rounded-full border-2"
+                              style={{ background: t.color, borderColor: 'rgba(255,255,255,0.28)' }}
+                            />
+                            <span className="text-[11.5px] font-semibold">{t.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-4 gap-2">
-                    {THEME_SWATCHES.map((t) => {
-                      const active = settings.theme === t.id;
-                      return (
+
+                  {/* Optional Tactile SFX Card (v1.1.0, OFF by default) */}
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold flex items-center gap-1.5">
+                          <Volume2 className="w-4 h-4 sc-accent-text" />
+                          Optional Tactile SFX (เสียงสัมผัส UI · Web Audio)
+                        </h3>
+                        <p className="text-[11px] sc-text-muted mt-0.5">
+                          เสียงสังเคราะห์เบาๆ เมื่อแตะปุ่ม/สวิตช์/บันทึก · ปิดเป็นค่าเริ่มต้น · ไม่ใช้ไฟล์เสียงภายนอก
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={Boolean(settings.sfx?.enabled)}
+                        onChange={(v) => {
+                          const next = storage.saveGlobalSettings({
+                            sfx: { ...(settings.sfx || { volume: 0.35 }), enabled: v },
+                          });
+                          setSettings({ ...next });
+                          if (v) playSfxPreview('toggle', next.sfx?.volume ?? 0.35);
+                          showToast(v ? 'เปิดเสียงสัมผัส UI (Tactile SFX) แล้ว' : 'ปิดเสียงสัมผัส UI แล้ว');
+                        }}
+                        label="เปิดปิดเสียงสัมผัส UI"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="text-[11.5px] sc-text-muted whitespace-nowrap">
+                        ความดัง:{' '}
+                        <strong className="font-mono-tabular" style={{ color: 'var(--sc-text)' }}>
+                          {Math.round((settings.sfx?.volume ?? 0.35) * 100)}%
+                        </strong>
+                      </span>
+                      <input
+                        type="range"
+                        min={10}
+                        max={100}
+                        step={5}
+                        value={Math.round((settings.sfx?.volume ?? 0.35) * 100)}
+                        onChange={(e) => {
+                          const vol = Math.max(0.1, Math.min(1, (Number(e.target.value) || 35) / 100));
+                          const next = storage.saveGlobalSettings({
+                            sfx: { ...(settings.sfx || { enabled: false }), volume: vol },
+                          });
+                          setSettings({ ...next });
+                        }}
+                        className="flex-1 accent-sky-400 cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.values(SFX_TYPES).map((s: any) => (
                         <button
-                          key={t.id}
+                          key={s.id}
                           type="button"
-                          onClick={() => changeTheme(t.id)}
-                          className="flex flex-col items-center gap-1.5 py-2.5 px-1 rounded-xl border cursor-pointer transition-colors"
-                          style={{
-                            background: active ? 'var(--sc-surface-alt)' : 'var(--sc-card)',
-                            borderColor: active ? 'var(--sc-accent)' : 'var(--sc-border)',
-                          }}
+                          onClick={() => playSfxPreview(s.id, settings.sfx?.volume ?? 0.35)}
+                          className="px-2.5 py-1.5 rounded-lg border sc-hairline text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          style={{ background: 'var(--sc-surface-alt)' }}
                         >
-                          <span
-                            className="w-6 h-6 rounded-full border-2"
-                            style={{ background: t.color, borderColor: 'rgba(255,255,255,0.28)' }}
-                          />
-                          <span className="text-[11.5px] font-semibold">{t.label}</span>
+                          <Volume2 className="w-3 h-3 sc-accent-text" />
+                          {s.label}
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
@@ -990,16 +1234,19 @@ export default function App() {
 
               {controlSubTab === 'lorebook' && (
                 <div className="space-y-3">
-                  {/* Global Lorebook Settings + 1-Click Exports */}
+                  {/* Global Lorebook Settings + Live Token Preview */}
                   <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="text-sm font-bold flex items-center gap-1.5">
                           <BookOpen className="w-4 h-4 sc-accent-text" />
-                          เชื่อมต่อ Native ST Lorebook (7 อ่าน / 4 ส่งออก)
+                          Lorebook &amp; Canon Intelligence (7 อ่าน / 4 ส่งออก)
                         </h3>
                         <p className="text-[11px] sc-text-muted mt-0.5">
-                          ดึง World Info ของตัวละครและแชทมาใช้เป็น Canon ร่วมกัน และส่งออกข้อมูลกลับเป็น ST Lorebook ได้ทันที
+                          พรีวิวการอ่านหลังคัดกรอง:{' '}
+                          <strong className="font-mono-tabular sc-accent-text">~{lbLivePreview.tokens}t</strong> (
+                          {lbLivePreview.entriesCount} รายการ
+                          {lbLivePreview.priorityBooksUsed.length ? ` · ★ ${lbLivePreview.priorityBooksUsed.length} เล่มหลัก` : ''})
                         </p>
                       </div>
                       <ToggleSwitch
@@ -1052,47 +1299,330 @@ export default function App() {
                         />
                       </div>
                     </div>
+                  </div>
 
-                    <div className="pt-1 space-y-2">
-                      <div className="text-[11px] font-bold sc-text-muted">ส่งออกข้อมูลเข้า ST Lorebook (1-Click Export · นอก ST จะโหลดเป็นไฟล์ World Info JSON)</div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleExportToLorebook('world')}
-                          className="py-2 px-2 rounded-xl border sc-hairline text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                          style={{ background: 'var(--sc-surface-alt)' }}
-                        >
-                          <Download className="w-3.5 h-3.5 sc-accent-text" />
-                          World Atlas
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleExportToLorebook('relations')}
-                          className="py-2 px-2 rounded-xl border sc-hairline text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                          style={{ background: 'var(--sc-surface-alt)' }}
-                        >
-                          <Download className="w-3.5 h-3.5 sc-accent-text" />
-                          Relations
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleExportToLorebook('timeline')}
-                          className="py-2 px-2 rounded-xl border sc-hairline text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                          style={{ background: 'var(--sc-surface-alt)' }}
-                        >
-                          <Download className="w-3.5 h-3.5 sc-accent-text" />
-                          Timeline
-                        </button>
+                  {/* Multi-Lorebook Selective Filter & Priority Tiers (v1.1.0) */}
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-2.5" style={{ background: 'var(--sc-card)' }}>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h3 className="text-sm font-bold">Multi-Lorebook Selective Filter &amp; Priority</h3>
+                      <div className="flex gap-1">
+                        {[
+                          { id: 'auto', label: 'อ่านทุกเล่มที่เปิด' },
+                          { id: 'selective', label: 'เลือกเฉพาะเล่ม' },
+                        ].map((m) => {
+                          const active = (settings.lorebook?.filterMode || 'auto') === m.id;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => {
+                                playSfx('tap');
+                                const next = storage.saveGlobalSettings({
+                                  lorebook: { ...(settings.lorebook || {}), filterMode: m.id },
+                                });
+                                setSettings({ ...next });
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                                active ? 'sc-accent-bg' : 'sc-surface-alt sc-text-muted'
+                              }`}
+                            >
+                              {m.label}
+                            </button>
+                          );
+                        })}
                       </div>
-                      {lorebookExportMsg && (
-                        <div
-                          className="rounded-xl border sc-hairline px-3 py-2 text-[11.5px]"
-                          style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-accent)' }}
-                        >
-                          {lorebookExportMsg}
-                        </div>
-                      )}
                     </div>
+                    <p className="text-[11px] sc-text-muted">
+                      ติ๊กเลือกเล่มที่จะส่งให้ SillyCore และกดดาว <strong>★ หลัก</strong> เพื่อคุ้มครองไม่ให้ถูกตัดเมื่อ Token เต็ม (Workbench จำลอง 3 เล่ม)
+                    </p>
+                    <div className="divide-y sc-hairline">
+                      {lbBooksState.map((b: any) => (
+                        <div key={b.name} className="py-2 flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(b.selected)}
+                              onChange={(e) => {
+                                playSfx('toggle');
+                                const lb = settings.lorebook || {};
+                                const mode = lb.filterMode === 'selective' ? 'selective' : 'auto';
+                                if (mode === 'selective') {
+                                  const prevSel = Array.isArray(lb.selectedBooks) ? lb.selectedBooks : [];
+                                  const nextSel = e.target.checked
+                                    ? [...new Set([...prevSel, b.name])]
+                                    : prevSel.filter((n: string) => n !== b.name);
+                                  const next = storage.saveGlobalSettings({ lorebook: { ...lb, selectedBooks: nextSel } });
+                                  setSettings({ ...next });
+                                } else {
+                                  const prevEx = Array.isArray(lb.excludedBooks) ? lb.excludedBooks : [];
+                                  const nextEx = e.target.checked
+                                    ? prevEx.filter((n: string) => n !== b.name)
+                                    : [...new Set([...prevEx, b.name])];
+                                  const next = storage.saveGlobalSettings({ lorebook: { ...lb, excludedBooks: nextEx } });
+                                  setSettings({ ...next });
+                                }
+                              }}
+                              className="w-4 h-4 accent-sky-400 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                                <span>{b.name}</span>
+                                {b.priority === 'high' && (
+                                  <span className="text-[10px] font-mono-tabular text-amber-400">★ หลัก</span>
+                                )}
+                              </div>
+                              <div className="text-[11px] sc-text-muted font-mono-tabular">
+                                {b.entryCount} รายการ · ~{b.approxTokens}t · {b.source}
+                              </div>
+                            </div>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playSfx('tap');
+                              const lb = settings.lorebook || {};
+                              const prev = Array.isArray(lb.priorityBooks) ? lb.priorityBooks : [];
+                              const nextPrio = prev.includes(b.name)
+                                ? prev.filter((n: string) => n !== b.name)
+                                : [...prev, b.name];
+                              const next = storage.saveGlobalSettings({ lorebook: { ...lb, priorityBooks: nextPrio } });
+                              setSettings({ ...next });
+                            }}
+                            className={`px-2 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 ${
+                              b.priority === 'high' ? 'sc-accent-bg border-transparent' : 'sc-hairline sc-text-muted'
+                            }`}
+                            style={b.priority === 'high' ? undefined : { background: 'var(--sc-input-bg)' }}
+                          >
+                            <Star className="w-3 h-3" />
+                            {b.priority === 'high' ? 'หลัก' : 'ปกติ'}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 1-Click Lorebook -> Cast & World Atlas Extractor (v1.1.0) */}
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-2.5" style={{ background: 'var(--sc-card)' }}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold flex items-center gap-1.5">
+                          <Sparkles className="w-4 h-4 sc-accent-text" />
+                          1-Click Lorebook → Cast &amp; World Atlas Extractor
+                        </h3>
+                        <p className="text-[11px] sc-text-muted mt-0.5">
+                          สกัดตัวละคร (เข้า Relations &amp; Phone) และสถานที่ (เข้า World Atlas) จากเล่มที่เลือกฟรี 0 API
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleExtractCanon}
+                        className="sc-accent-bg px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
+                      >
+                        สกัดฟรี (0 API)
+                      </button>
+                    </div>
+
+                    {lbExtract && (
+                      <div className="rounded-xl border sc-hairline p-3 space-y-2" style={{ background: 'var(--sc-input-bg)' }}>
+                        <div className="flex items-center justify-between text-xs font-bold">
+                          <span>สแกนแล้ว {lbExtract.totalEntriesScanned} รายการ</span>
+                          <span className="font-mono-tabular sc-accent-text">
+                            {lbExtract.characters.length} ตัวละคร · {lbExtract.locations.length} สถานที่
+                          </span>
+                        </div>
+                        <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                          {lbExtract.characters.map((c: any) => (
+                            <label
+                              key={c.id}
+                              className="flex items-start gap-2 p-2 rounded-lg border sc-hairline cursor-pointer"
+                              style={{ background: 'var(--sc-card)' }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={Boolean(c.selected)}
+                                onChange={(e) =>
+                                  setLbExtract((prev: any) => ({
+                                    ...prev,
+                                    characters: prev.characters.map((x: any) =>
+                                      x.id === c.id ? { ...x, selected: e.target.checked } : x
+                                    ),
+                                  }))
+                                }
+                                className="mt-0.5 accent-sky-400"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold flex items-center gap-1.5">
+                                  <span>[ตัวละคร] {c.name}</span>
+                                  <span className="text-[10px] font-mono-tabular text-pink-400">{c.role}</span>
+                                </div>
+                                <div className="text-[11px] sc-text-muted line-clamp-2">{c.summary}</div>
+                              </div>
+                            </label>
+                          ))}
+                          {lbExtract.locations.map((l: any) => (
+                            <label
+                              key={l.id}
+                              className="flex items-start gap-2 p-2 rounded-lg border sc-hairline cursor-pointer"
+                              style={{ background: 'var(--sc-card)' }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={Boolean(l.selected)}
+                                onChange={(e) =>
+                                  setLbExtract((prev: any) => ({
+                                    ...prev,
+                                    locations: prev.locations.map((x: any) =>
+                                      x.id === l.id ? { ...x, selected: e.target.checked } : x
+                                    ),
+                                  }))
+                                }
+                                className="mt-0.5 accent-sky-400"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold">
+                                  [สถานที่] {l.parentHint ? `${l.parentHint} › ` : ''}
+                                  {l.name}
+                                </div>
+                                <div className="text-[11px] sc-text-muted line-clamp-2">{l.description}</div>
+                              </div>
+                            </label>
+                          ))}
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={handleImportExtractedCanon}
+                            className="flex-1 sc-accent-bg py-2 rounded-lg text-xs font-semibold cursor-pointer"
+                          >
+                            นำเข้า Relations + World Atlas (
+                            {lbExtract.characters.filter((c: any) => c.selected).length +
+                              lbExtract.locations.filter((l: any) => l.selected).length}{' '}
+                            รายการ)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLbExtract(null)}
+                            className="px-3 py-2 rounded-lg border sc-hairline text-xs font-semibold cursor-pointer"
+                            style={{ background: 'var(--sc-surface-alt)' }}
+                          >
+                            ปิด
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Lorebook Export Diff Preview (v1.1.0) */}
+                  <div className="rounded-2xl border sc-hairline p-4 space-y-2.5" style={{ background: 'var(--sc-card)' }}>
+                    <h3 className="text-sm font-bold flex items-center gap-1.5">
+                      <GitCompare className="w-4 h-4 sc-accent-text" />
+                      ส่งออกเข้า ST Lorebook + Export Diff Preview
+                    </h3>
+                    <p className="text-[11px] sc-text-muted">
+                      เปรียบเทียบกับ Lorebook เดิมก่อนบันทึก (ใหม่ / อัปเดต / เหมือนเดิม) และติ๊กเลือกรายการที่จะเขียนได้ทีละข้อ
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: 'world', label: 'Diff World' },
+                        { id: 'relations', label: 'Diff Relations' },
+                        { id: 'timeline', label: 'Diff Timeline' },
+                      ].map((btn) => (
+                        <button
+                          key={btn.id}
+                          type="button"
+                          onClick={() => handleOpenExportDiff(btn.id as any)}
+                          className="py-2 px-2 rounded-xl border sc-hairline text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          style={{ background: 'var(--sc-surface-alt)' }}
+                        >
+                          <Download className="w-3.5 h-3.5 sc-accent-text" />
+                          {btn.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {lbDiff && (
+                      <div className="rounded-xl border sc-hairline p-3 space-y-2" style={{ background: 'var(--sc-input-bg)' }}>
+                        <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
+                          <span className="font-bold">ปลายทาง: {lbDiff.worldName}</span>
+                          <span className="font-mono-tabular text-[11px]">
+                            <span className="text-emerald-400">ใหม่ {lbDiff.counts.new}</span> ·{' '}
+                            <span className="text-amber-400">อัปเดต {lbDiff.counts.update}</span> ·{' '}
+                            <span className="sc-text-muted">เดิม {lbDiff.counts.unchanged}</span>
+                          </span>
+                        </div>
+                        <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                          {lbDiff.items.map((it: any) => (
+                            <label
+                              key={it.id}
+                              className="flex items-start gap-2 p-2 rounded-lg border sc-hairline cursor-pointer"
+                              style={{ background: 'var(--sc-card)' }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={Boolean(it.selected)}
+                                onChange={(e) =>
+                                  setLbDiff((prev: any) => ({
+                                    ...prev,
+                                    items: prev.items.map((x: any) =>
+                                      x.id === it.id ? { ...x, selected: e.target.checked } : x
+                                    ),
+                                  }))
+                                }
+                                className="mt-0.5 accent-sky-400"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                                  <span className="truncate">{it.comment}</span>
+                                  <span
+                                    className={`font-mono-tabular text-[10px] shrink-0 ${
+                                      it.status === 'new'
+                                        ? 'text-emerald-400'
+                                        : it.status === 'update'
+                                          ? 'text-amber-400'
+                                          : 'sc-text-muted'
+                                    }`}
+                                  >
+                                    {it.status === 'new' ? 'NEW' : it.status === 'update' ? 'UPDATE' : 'SAME'}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] sc-text-muted line-clamp-2 mt-0.5">{it.afterContent}</div>
+                                {it.status === 'update' && it.beforeContent && (
+                                  <div className="text-[10.5px] text-amber-400/90 mt-0.5 line-clamp-1">
+                                    เดิม: {it.beforeContent}
+                                  </div>
+                                )}
+                              </div>
+                            </label>
+                          ))}
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={handleConfirmExportDiff}
+                            className="flex-1 sc-accent-bg py-2 rounded-lg text-xs font-semibold cursor-pointer"
+                          >
+                            ยืนยันส่งออก ({lbDiff.items.filter((i: any) => i.selected).length} รายการ)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLbDiff(null)}
+                            className="px-3 py-2 rounded-lg border sc-hairline text-xs font-semibold cursor-pointer"
+                            style={{ background: 'var(--sc-surface-alt)' }}
+                          >
+                            ปิด
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {lorebookExportMsg && (
+                      <div
+                        className="rounded-xl border sc-hairline px-3 py-2 text-[11.5px]"
+                        style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-accent)' }}
+                      >
+                        {lorebookExportMsg}
+                      </div>
+                    )}
                   </div>
 
                   {/* 7-Module Lorebook Matrix */}

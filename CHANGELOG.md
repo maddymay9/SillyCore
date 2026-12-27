@@ -4,6 +4,20 @@
 
 ---
 
+## [1.1.0] — 2026-12-26 (Phase 5.1: Lorebook & Canon Intelligence Suite, Director v3 Tension Meter & Hook Picker, Optional Tactile SFX)
+### เปิดเฟส 5.1 ยกระดับการควบคุม Lorebook ระดับโปร + การกำกับจังหวะเรื่อง + เสียงสัมผัส UI
+- **Lorebook & Canon Intelligence Suite (`lorebook.js`, `worldState.js`, `relations.js`, `timeline.js`, `panel.js`, `App.tsx`):**
+  - **Multi-Lorebook Selective Filter & Priority Tiers:** เลือกโหมดอ่าน Lorebook ได้ระหว่าง `auto` (อ่านทุกเล่มที่เปิด) และ `selective` (เลือกเฉพาะเล่มที่ติ๊ก), ติดดาว **`★ หลัก`** (`priorityBooks`) เพื่อให้เล่มสำคัญได้คะแนน `+500` และถูกคุ้มครองไม่ให้โดนตัดเมื่อ Token เต็ม พร้อมแสดงยอด Token ประมาณการแบบเรียลไทม์
+  - **Lorebook Export Diff Preview (`previewLorebookExportDiff`):** แยก `buildWorldLorebookEntries`, `buildRelationsLorebookEntries`, `buildTimelineLorebookEntries` เพื่อเทียบกับรายการเดิมใน ST Lorebook ก่อนบันทึกจริง แยกป้าย `NEW` / `UPDATE` (พร้อมเทียบข้อความเดิม) / `SAME` และให้ติ๊กเลือกรายข้อได้
+  - **1-Click Lorebook → Cast & World Atlas Extractor (`extractCanonFromLorebookEntries`, `extractCanonFromActiveLorebooks`):** สกัดตัวละคร (เข้า Relations & Phone Cast) และสถานที่ (เข้า World Atlas พร้อมกันชื่อซ้ำผ่าน `upsertWorldLocation`) ได้ฟรี 0 API Call หรือใช้ AI Separate Lane
+- **Director v3 — Story Pacing / Tension Meter & Targeted Hook Picker (`director.js`, `phase2Panes.js`, `Phase2PreviewPanes.tsx`):**
+  - เพิ่มมาตรวัดแรงตึงเครียด 5 ระดับ (`calm` ผ่อนคลาย / `rising` ปูเรื่อง / `tense` ตึงเครียด / `climax` ไคลแมกซ์ / `cooldown` คลายอารมณ์) + ปุ่มแนะนำจังหวะถัดไปอัตโนมัติ (`recommendNextPacing`)
+  - เพิ่ม **Targeted Hook Picker** ดึงปมค้าง/คำสัญญาจาก Timeline Anchors มาให้ติ๊กเลือกหลายข้อ เพื่อให้ Director โฟกัสเฉพาะปมที่ต้องการในฉากถัดไป
+- **Optional Tactile SFX (`sfx.js`, `storage.js`, `panel.js`, `phase2Panes.js`, `App.tsx`, `Phase2PreviewPanes.tsx`):**
+  - สร้างเอนจินเสียงสังเคราะห์ Web Audio API ล้วน (`tap`, `toggle`, `success`, `ping`, `unlock` — 0 ไฟล์เสียงภายนอก), **ปิดเป็นค่าเริ่มต้น (`sfx.enabled: false`)**, ปรับความดังและกดทดสอบทีละเสียงได้ใน **Settings → ธีม**
+
+---
+
 ## [1.0.0] — 2026-12-26 (Phase 4.3: Final Release — 32K Token Ceilings, Phone Canon Guard, Full 7-Read / 4-Export Lorebook Hub & Quick Select Toggle)
 ### ปิดจ๊อบครบทุกเฟสสู่ SillyCore v1.0.0 พร้อมใช้งานจริงบน SillyTavern
 - **32K Configurable Token Ceilings (`storage.js`, `apiEngine.js`, `panel.js`, `phase2Panes.js`, `phase4Panes.js`, `phonePane.js`, `App.tsx`, `Phase2PreviewPanes.tsx`, `Phase4PreviewPanes.tsx`, `Phase4PhonePreview.tsx`):**

@@ -4,12 +4,43 @@
  * Always update this file alongside manifest.json, PROJECT_MASTER.md, and CHANGELOG.md.
  */
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 export const RELEASE_DATE = '2026-12-26';
 export const RELEASE_DATE_TH = '26 ธันวาคม 2026';
-export const CURRENT_PHASE = 'v1.0.0 Final Release — Phase 4.3 (32K Token Ceilings, Phone Canon Guard, 7-Read / 4-Export Lorebook Hub & Quick-Bar Control)';
+export const CURRENT_PHASE = 'Phase 5.1 (v1.1.0) — Lorebook & Canon Intelligence, Director v3 Pacing/Tension Meter & Targeted Hook Picker, Optional Tactile SFX';
 
 export const CHANGELOG_ENTRIES = [
+  {
+    version: '1.1.0',
+    date: '2026-12-26',
+    dateThai: '26 ธ.ค. 2026',
+    phase: 'Phase 5.1',
+    title: 'Phase 5.1 — Lorebook & Canon Intelligence ยกชุด, Director v3 (Tension Meter + Hook Picker) & Optional Tactile SFX',
+    summary:
+      'เปิดศักราชเฟส 5.1 ด้วยชุดเครื่องมือ Lorebook ระดับโปรครบทั้ง 3 ชิ้น (คัดกรองรายเล่ม + Priority Tier, Export Diff Preview เทียบก่อนเขียนจริง, และ 1-Click Extractor สกัดตัวละคร/สถานที่เข้า Relations & World Atlas ฟรี 0 API), ยกระดับ Director v3 ด้วยมาตรวัดแรงตึงเครียด 5 ระดับ + ตัวเลือกปมค้างเฉพาะจุด และเพิ่ม Optional Tactile SFX สังเคราะห์ด้วย Web Audio API (ปิดเป็นค่าเริ่มต้น)',
+    highlights: [
+      {
+        category: 'Multi-Lorebook Selective Filter & Priority Tiers',
+        text: 'สลับโหมดอ่าน Lorebook ได้ระหว่าง "อ่านทุกเล่มที่เปิด" (Auto) และ "เลือกเฉพาะเล่ม" (Selective) พร้อมติดดาว ★ หลัก (Priority Tier) ให้เล่มสำคัญเพื่อคุ้มครองไม่ให้ถูกตัดเมื่อ Token เต็ม และแสดงยอดประมาณการ Token หลังคัดกรองแบบเรียลไทม์',
+      },
+      {
+        category: 'Lorebook Export Diff Preview',
+        text: 'ก่อนส่งออก World Atlas / Relations / Timeline เข้า ST Lorebook ระบบจะเปรียบเทียบกับรายการเดิมและแยกสถานะ ใหม่ (NEW) / อัปเดต (UPDATE พร้อมเทียบข้อความเดิม) / เหมือนเดิม (SAME) ให้ติ๊กเลือกรายการที่จะเขียนได้ทีละข้อ',
+      },
+      {
+        category: '1-Click Lorebook → Cast & World Atlas Extractor',
+        text: 'สแกน Lorebook ที่เลือกแล้วแยกตัวละคร (เข้า Relations & Phone Cast) และสถานที่ (เข้า World Atlas พร้อมกันชื่อซ้ำอัตโนมัติ) ได้ทันทีแบบฟรี 0 API Call หรือใช้ AI Separate Lane ให้ช่วยสกัดละเอียดขึ้น',
+      },
+      {
+        category: 'Director v3 — Story Pacing / Tension Meter & Targeted Hook Picker',
+        text: 'เพิ่มมาตรวัดแรงตึงเครียดของฉาก 5 ระดับ (ผ่อนคลาย → ปูเรื่อง → ตึงเครียด → ไคลแมกซ์ → คลายอารมณ์) พร้อมปุ่มแนะนำจังหวะอัตโนมัติ และแผงติ๊กเลือกปมค้าง/คำสัญญาจาก Timeline (Targeted Hook Picker) เพื่อสั่ง Director โฟกัสเฉพาะปมที่อยากเล่นในฉากถัดไป',
+      },
+      {
+        category: 'Optional Tactile SFX (Web Audio API)',
+        text: 'เสียงสัมผัส UI สังเคราะห์เบาๆ 5 แบบ (Tap / Toggle / Success / Ping / Unlock) ไม่ใช้ไฟล์เสียงภายนอก ปิดเป็นค่าเริ่มต้น (OFF) เปิด-ปิด ปรับความดัง และกดลองฟังทีละเสียงได้ใน Settings → ธีม',
+      },
+    ],
+  },
   {
     version: '1.0.0',
     date: '2026-12-26',
@@ -419,6 +450,22 @@ export const ROADMAP_PHASES = [
       { id: 'p4-timeline', label: 'Timeline v3 Full UI: Vertical Timeline Spine + Local/AI Arc Rollup + Safe Rolling /hide (Archive + Undo) + Anchor Manager', done: true },
       { id: 'p4-phone', label: 'Phone v2.2 (Character-Spy OS 7 แอป + Canon Guard + 32K Token Controls): แชท/ธนาคาร/เสิร์ช/ฟีด/ปฏิทิน/บันทึก/ช้อปปิ้ง', done: true },
       { id: 'p4-release', label: 'Phase 4.3 Final Release (v1.0.0): 32K Token Ceilings, Full Lorebook Matrix (7 อ่าน/4 ส่งออก), Toggle Quick Select & Release QA Self-Check', done: true },
+    ],
+  },
+  {
+    id: 'phase-5',
+    version: 'v1.1.0 → v1.2.0',
+    title: 'Phase 5: Canon Intelligence, Director v3, Tactile SFX & Living Visual Graphs',
+    status: 'in_progress',
+    updatedAt: '2026-12-26',
+    tasks: [
+      { id: 'p5-lb-filter', label: 'Phase 5.1: Multi-Lorebook Selective Filter & Priority Tiers (★ หลัก คุ้มครองไม่ให้โดนตัด Token)', done: true },
+      { id: 'p5-lb-diff', label: 'Phase 5.1: Lorebook Export Diff Preview (เทียบ NEW / UPDATE / SAME ก่อนบันทึกจริง)', done: true },
+      { id: 'p5-lb-extract', label: 'Phase 5.1: 1-Click Lorebook → Cast & World Atlas Extractor (0 API + AI Separate Lane)', done: true },
+      { id: 'p5-director-v3', label: 'Phase 5.1: Director v3 — Story Pacing / Tension Meter 5 ระดับ + Targeted Hook Picker จาก Timeline', done: true },
+      { id: 'p5-sfx', label: 'Phase 5.1: Optional Tactile SFX (Web Audio API · ปิดเป็นค่าเริ่มต้น + ปรับความดัง + ทดสอบเสียง)', done: true },
+      { id: 'p5-rel-web', label: 'Phase 5.2 (v1.2.0): Relations v4 — Visual Relationship Web (ผังสายใย SVG ฟรี 0 API + ความสัมพันธ์ NPC↔NPC)', done: false },
+      { id: 'p5-world-tokens', label: 'Phase 5.2 (v1.2.0): World Atlas v4 — Live NPC Tokens on Blueprint Map + AI Auto-Placement (Piggyback & Separate Lane)', done: false },
     ],
   },
 ];

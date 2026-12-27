@@ -11,6 +11,9 @@
 
 import { estimateTokensFast } from './memorySearch.js';
 import { APP_VERSION } from './changelog.js';
+import { storage } from './storage.js';
+import { runSeparateLaneRequest } from './apiEngine.js';
+import { parseTolerantJSON } from './piggyback.js';
 
 export const LOREBOOK_SYSTEM_MATRIX = [
   {
@@ -178,8 +181,94 @@ export function isLorebookReadEnabled(settings, moduleId) {
 }
 
 /**
+ * List all known ST Lorebooks with their active source, selection status, priority tier,
+ * and estimated entry/token count. Accepts optional `sampleBooks` when running outside ST.
+ */
+/**
+ * @param {any} [settings]
+ * @param {any[] | null} [sampleBooks]
+ */
+export async function listAvailableLorebooksWithState(settings = null, sampleBooks = null) {
+  const s = settings || storage.getGlobalSettings() || {};
+  const lb = s.lorebook || {};
+  const filterMode = lb.filterMode === 'selective' ? 'selective' : 'auto';
+  const selectedSet = new Set(Array.isArray(lb.selectedBooks) ? lb.selectedBooks : []);
+  const prioritySet = new Set(Array.isArray(lb.priorityBooks) ? lb.priorityBooks : []);
+  const excludedSet = new Set(Array.isArray(lb.excludedBooks) ? lb.excludedBooks : []);
+
+  const wi = await loadNativeWorldInfo();
+  const active = await getActiveWorldbooksForCurrentChat();
+  const activeSet = new Set([active.character, active.chat, ...(active.global || [])].filter(Boolean));
+
+  const out = [];
+  if (wi && typeof wi.loadWorldInfo === 'function') {
+    const names = Array.from(new Set([...activeSet, ...(Array.isArray(wi.world_names) ? wi.world_names : [])]));
+    for (const name of names) {
+      let entryCount = 0;
+      let approxTokens = 0;
+      try {
+        const data = await wi.loadWorldInfo(name);
+        const entries = Object.values(data?.entries || {}).filter((e) => e && !e.disable && String(e.content || '').trim());
+        entryCount = entries.length;
+        approxTokens = entries.reduce((sum, e) => sum + estimateTokensFast(`${e.comment || ''} ${e.content || ''}`), 0);
+      } catch {
+        // ignore unreadable world info
+      }
+      const source =
+        name === active.character
+          ? 'character'
+          : name === active.chat
+            ? 'chat'
+            : (active.global || []).includes(name)
+              ? 'global'
+              : 'library';
+      const isSelected = filterMode === 'selective' ? selectedSet.has(name) : activeSet.has(name) && !excludedSet.has(name);
+      out.push({
+        name,
+        source,
+        isActiveInST: activeSet.has(name),
+        selected: isSelected,
+        excluded: excludedSet.has(name),
+        priority: prioritySet.has(name) ? 'high' : 'normal',
+        entryCount,
+        approxTokens,
+      });
+    }
+    return out;
+  }
+
+  // Outside ST (Preview Workbench) — inspect provided sampleBooks if any
+  if (Array.isArray(sampleBooks) && sampleBooks.length) {
+    return sampleBooks.map((book) => {
+      const entries = (book.entries || []).filter((e) => e && !e.disable && String(e.content || '').trim());
+      const approxTokens = entries.reduce((sum, e) => sum + estimateTokensFast(`${e.comment || ''} ${e.content || ''}`), 0);
+      const isSelected =
+        filterMode === 'selective'
+          ? selectedSet.has(book.name)
+          : book.isActiveInST !== false && !excludedSet.has(book.name);
+      return {
+        name: book.name,
+        source: book.source || 'character',
+        isActiveInST: book.isActiveInST !== false,
+        selected: isSelected,
+        excluded: excludedSet.has(book.name),
+        priority: prioritySet.has(book.name) ? 'high' : 'normal',
+        entryCount: entries.length,
+        approxTokens,
+      };
+    });
+  }
+
+  return out;
+}
+
+/**
  * Read active SillyTavern Lorebook entries (Character + Chat + Global World Info)
- * and pack constant + keyword-matched entries cleanly inside maxTokens.
+ * respecting Multi-Lorebook Selective Filter & Priority Tiers (v1.1.0),
+ * and pack priority + constant + keyword-matched entries cleanly inside maxTokens.
+ */
+/**
+ * @param {{ chatText?: string, charName?: string, maxTokens?: number, includeConstant?: boolean, includeAllFallback?: boolean, enabled?: boolean, extraWorldNames?: string[], settingsOverride?: any, sampleBooks?: any[] | null }} [opts]
  */
 export async function readActiveLorebookContext({
   chatText = '',
@@ -189,22 +278,42 @@ export async function readActiveLorebookContext({
   includeAllFallback = true,
   enabled = true,
   extraWorldNames = [],
+  settingsOverride = null,
+  sampleBooks = null,
 } = {}) {
-  const empty = { text: '', tokens: 0, entryCount: 0, booksUsed: [], entries: [] };
+  const empty = { text: '', tokens: 0, entryCount: 0, booksUsed: [], priorityBooksUsed: [], entries: [] };
   if (!enabled) return empty;
 
-  const wi = await loadNativeWorldInfo();
-  if (!wi || typeof wi.loadWorldInfo !== 'function') return empty;
+  const settings = settingsOverride || storage.getGlobalSettings() || {};
+  const lbCfg = settings.lorebook || {};
+  const filterMode = lbCfg.filterMode === 'selective' ? 'selective' : 'auto';
+  const selectedBooks = Array.isArray(lbCfg.selectedBooks) ? lbCfg.selectedBooks : [];
+  const prioritySet = new Set(Array.isArray(lbCfg.priorityBooks) ? lbCfg.priorityBooks : []);
+  const excludedSet = new Set(Array.isArray(lbCfg.excludedBooks) ? lbCfg.excludedBooks : []);
 
+  const wi = await loadNativeWorldInfo();
   const active = await getActiveWorldbooksForCurrentChat();
   const bookSet = new Set();
-  if (active.character) bookSet.add(active.character);
-  if (active.chat) bookSet.add(active.chat);
-  for (const g of active.global || []) {
-    if (g) bookSet.add(g);
+
+  if (filterMode === 'selective' && selectedBooks.length > 0) {
+    for (const b of selectedBooks) {
+      if (b && !excludedSet.has(b)) bookSet.add(b);
+    }
+  } else {
+    if (active.character && !excludedSet.has(active.character)) bookSet.add(active.character);
+    if (active.chat && !excludedSet.has(active.chat)) bookSet.add(active.chat);
+    for (const g of active.global || []) {
+      if (g && !excludedSet.has(g)) bookSet.add(g);
+    }
+    if (!wi && Array.isArray(sampleBooks)) {
+      for (const sb of sampleBooks) {
+        if (sb?.name && sb.isActiveInST !== false && !excludedSet.has(sb.name)) bookSet.add(sb.name);
+      }
+    }
   }
+
   for (const extra of extraWorldNames || []) {
-    if (extra && extra !== '__active__') bookSet.add(extra);
+    if (extra && extra !== '__active__' && !excludedSet.has(extra)) bookSet.add(extra);
   }
 
   const books = [...bookSet];
@@ -213,71 +322,88 @@ export async function readActiveLorebookContext({
   const haystack = `${String(charName || '')}\n${String(chatText || '')}`.toLowerCase();
   const candidates = [];
   const booksUsed = [];
+  const priorityBooksUsed = [];
 
   for (const bookName of books) {
-    try {
-      const data = await wi.loadWorldInfo(bookName);
-      const rawEntries = Object.values(data?.entries || {});
-      if (!rawEntries.length) continue;
-      let bookHadAny = false;
+    let rawEntries = [];
+    if (wi && typeof wi.loadWorldInfo === 'function') {
+      try {
+        const data = await wi.loadWorldInfo(bookName);
+        rawEntries = Object.values(data?.entries || {});
+      } catch {
+        rawEntries = [];
+      }
+    } else if (Array.isArray(sampleBooks)) {
+      const found = sampleBooks.find((b) => b.name === bookName);
+      rawEntries = Array.isArray(found?.entries) ? found.entries : [];
+    }
 
-      for (const entry of rawEntries) {
-        if (!entry || entry.disable) continue;
-        const content = String(entry.content || '').trim();
-        if (!content) continue;
+    if (!rawEntries.length) continue;
+    const isPriorityBook = prioritySet.has(bookName);
+    let bookHadAny = false;
 
-        const comment = String(entry.comment || '').trim();
-        const keys = Array.isArray(entry.key)
-          ? entry.key.map((k) => String(k || '').trim()).filter(Boolean)
+    for (const entry of rawEntries) {
+      if (!entry || entry.disable) continue;
+      const content = String(entry.content || '').trim();
+      if (!content) continue;
+
+      const comment = String(entry.comment || '').trim();
+      const keys = Array.isArray(entry.key)
+        ? entry.key.map((k) => String(k || '').trim()).filter(Boolean)
+        : Array.isArray(entry.keys)
+          ? entry.keys.map((k) => String(k || '').trim()).filter(Boolean)
           : [];
-        const secondaryKeys = Array.isArray(entry.keysecondary)
-          ? entry.keysecondary.map((k) => String(k || '').trim()).filter(Boolean)
-          : [];
+      const secondaryKeys = Array.isArray(entry.keysecondary)
+        ? entry.keysecondary.map((k) => String(k || '').trim()).filter(Boolean)
+        : [];
 
-        const isConstant = Boolean(entry.constant);
-        let score = 0;
+      const isConstant = Boolean(entry.constant);
+      let score = 0;
 
-        if (isConstant && includeConstant) {
-          score += 100;
-        }
-        if (haystack.length > 0) {
-          for (const k of keys) {
-            if (k.length >= 2 && haystack.includes(k.toLowerCase())) {
-              score += 25;
-            }
-          }
-          for (const sk of secondaryKeys) {
-            if (sk.length >= 2 && haystack.includes(sk.toLowerCase())) {
-              score += 10;
-            }
-          }
-          if (comment.length >= 2 && haystack.includes(comment.toLowerCase())) {
-            score += 15;
+      if (isPriorityBook) {
+        score += 500;
+      }
+      if (isConstant && includeConstant) {
+        score += 100;
+      }
+      if (haystack.length > 0) {
+        for (const k of keys) {
+          if (k.length >= 2 && haystack.includes(k.toLowerCase())) {
+            score += 25;
           }
         }
-
-        // Character/Cast entries in character-bound book stay useful even before first mention
-        if (score === 0 && includeAllFallback && bookName === active.character) {
-          score = 5;
+        for (const sk of secondaryKeys) {
+          if (sk.length >= 2 && haystack.includes(sk.toLowerCase())) {
+            score += 10;
+          }
         }
-
-        if (score > 0) {
-          bookHadAny = true;
-          candidates.push({
-            bookName,
-            comment: comment || keys[0] || 'Lore Entry',
-            keys,
-            content,
-            constant: isConstant,
-            order: Number(entry.order) || 100,
-            score,
-          });
+        if (comment.length >= 2 && haystack.includes(comment.toLowerCase())) {
+          score += 15;
         }
       }
 
-      if (bookHadAny) booksUsed.push(bookName);
-    } catch {
-      // Skip unreadable lorebook
+      if (score === 0 && includeAllFallback && (bookName === active.character || filterMode === 'selective')) {
+        score = 5;
+      }
+
+      if (score > 0) {
+        bookHadAny = true;
+        candidates.push({
+          bookName,
+          comment: comment || keys[0] || 'Lore Entry',
+          keys,
+          content,
+          constant: isConstant,
+          priority: isPriorityBook ? 'high' : 'normal',
+          order: Number(entry.order) || 100,
+          score,
+        });
+      }
+    }
+
+    if (bookHadAny) {
+      booksUsed.push(bookName);
+      if (isPriorityBook) priorityBooksUsed.push(bookName);
     }
   }
 
@@ -295,13 +421,13 @@ export async function readActiveLorebookContext({
 
   for (const item of candidates) {
     const keyTag = item.keys.length ? ` [keys: ${item.keys.slice(0, 4).join(', ')}]` : '';
-    const block = `- ${item.comment}${keyTag}: ${item.content}`;
+    const prioTag = item.priority === 'high' ? '★ ' : '';
+    const block = `- ${prioTag}${item.comment}${keyTag}: ${item.content}`;
     const cost = estimateTokensFast(block);
     if (usedTokens + cost > budget && picked.length > 0) {
-      // Try compact truncation if enough room left
       const remain = budget - usedTokens;
       if (remain > 90) {
-        const trimmed = `${block.slice(0, Math.max(120, remain * 2.5))}…`;
+        const trimmed = `${block.slice(0, Math.max(120, Math.floor(remain * 2.5)))}…`;
         lines.push(trimmed);
         usedTokens += estimateTokensFast(trimmed);
         picked.push(item);
@@ -318,6 +444,7 @@ export async function readActiveLorebookContext({
     tokens: usedTokens,
     entryCount: picked.length,
     booksUsed,
+    priorityBooksUsed,
     entries: picked,
   };
 }
@@ -432,6 +559,283 @@ export async function exportEntriesToLorebook(worldName, entries = []) {
     worldName: resolvedWorld,
     message: `สร้างไฟล์ ST World Info JSON "${resolvedWorld}" (${cleanEntries.length} รายการ) พร้อมดาวน์โหลดนำเข้า SillyTavern`,
     fallbackJson,
+  };
+}
+
+/**
+ * Lorebook Export Diff Preview (v1.1.0)
+ * Compares candidate export entries against existing entries in the target ST Lorebook
+ * (or existingEntriesOverride in Workbench) so players review New / Update / Unchanged before saving.
+ */
+/**
+ * @param {{ worldName?: string, entries?: any[], existingEntriesOverride?: any[] | null }} [opts]
+ */
+export async function previewLorebookExportDiff({
+  worldName = '',
+  entries = [],
+  existingEntriesOverride = null,
+} = {}) {
+  const cleanEntries = (entries || []).filter((e) => e && String(e.content || '').trim());
+  const resolvedWorld = await resolveTargetLorebookName(worldName);
+
+  let existingList = [];
+  if (Array.isArray(existingEntriesOverride)) {
+    existingList = existingEntriesOverride;
+  } else {
+    const wi = await loadNativeWorldInfo();
+    if (wi && typeof wi.loadWorldInfo === 'function') {
+      try {
+        const data = await wi.loadWorldInfo(resolvedWorld);
+        existingList = Object.values(data?.entries || {});
+      } catch {
+        existingList = [];
+      }
+    }
+  }
+
+  const byComment = new Map();
+  for (const ex of existingList) {
+    if (!ex) continue;
+    const key = String(ex.comment || '').trim().toLowerCase();
+    if (key) byComment.set(key, ex);
+  }
+
+  const items = cleanEntries.map((entry, idx) => {
+    const comment = String(entry.comment || `Entry ${idx + 1}`).trim();
+    const match = byComment.get(comment.toLowerCase());
+    const nextContent = String(entry.content || '').trim();
+    if (!match) {
+      return {
+        id: `diff_${idx}`,
+        status: 'new',
+        selected: true,
+        entry,
+        comment,
+        keys: Array.isArray(entry.keys) ? entry.keys : [],
+        beforeContent: '',
+        afterContent: nextContent,
+      };
+    }
+    const prevContent = String(match.content || '').trim();
+    if (prevContent === nextContent) {
+      return {
+        id: `diff_${idx}`,
+        status: 'unchanged',
+        selected: false,
+        entry,
+        comment,
+        keys: Array.isArray(entry.keys) ? entry.keys : [],
+        beforeContent: prevContent,
+        afterContent: nextContent,
+      };
+    }
+    return {
+      id: `diff_${idx}`,
+      status: 'update',
+      selected: true,
+      entry,
+      comment,
+      keys: Array.isArray(entry.keys) ? entry.keys : [],
+      beforeContent: prevContent,
+      afterContent: nextContent,
+    };
+  });
+
+  return {
+    worldName: resolvedWorld,
+    counts: {
+      new: items.filter((i) => i.status === 'new').length,
+      update: items.filter((i) => i.status === 'update').length,
+      unchanged: items.filter((i) => i.status === 'unchanged').length,
+      total: items.length,
+    },
+    items,
+  };
+}
+
+const LOCATION_CUES_RE =
+  /(บ้าน|ห้อง|ร้าน|คาเฟ่|คอนโด|หอพัก|อพาร์ตเมนต์|โรงเรียน|มหาวิทยาลัย|โรงพยาบาล|สำนักงาน|บริษัท|ตึก|อาคาร|หมู่บ้าน|เมือง|เขต|ย่าน|สวน|ตลาด|วัด|ท่าเรือ|สถานี|ถนน|ซอย|ชั้น\s*\d|โกดัง|ปราสาท|อาณาจักร|ป่า|เกาะ|โรงแรม|บาร์|คลับ|house|room|cafe|shop|office|tower|city|district|street|floor|hall|library|clinic|park|station|mansion|apartment|kingdom|village)/i;
+
+const CHARACTER_CUES_RE =
+  /(ตัวละคร|นิสัย|บุคลิก|อายุ|เพศ|อาชีพ|ส่วนสูง|รูปร่าง|ผมสี|ตาสี|ความสัมพันธ์|เพื่อน|พี่|น้อง|พ่อ|แม่|หัวหน้า|ลูกน้อง|คู่แข่ง|แฟน|คนรัก|ทนาย|หมอ|ครู|อาจารย์|พนักงาน|npc|character|personality|appearance|age|gender|occupation|friend|sister|brother|boss|rival|lover|lawyer|doctor|colleague)/i;
+
+function cleanEntityTitle(raw) {
+  return String(raw || '')
+    .replace(/^\[(relation|npc|char|character|location|world|place|kb|arc|timeline)\]\s*/i, '')
+    .replace(/^(npc|char|place|loc|ตัวละคร|สถานที่)\s*[:：-]\s*/i, '')
+    .trim();
+}
+
+/**
+ * Zero-API Smart Canon Extractor (v1.1.0)
+ * Classifies Lorebook entries into importable Characters (Relations/Phone Cast)
+ * and Locations (World Atlas) without spending any API call.
+ */
+export function extractCanonFromLorebookEntries(entries = []) {
+  const characters = [];
+  const locations = [];
+  const seenChar = new Set();
+  const seenLoc = new Set();
+
+  for (const raw of entries || []) {
+    if (!raw || raw.disable) continue;
+    const content = String(raw.content || '').trim();
+    if (!content) continue;
+    const rawComment = String(raw.comment || '').trim();
+    const keys = Array.isArray(raw.key)
+      ? raw.key.map((k) => String(k || '').trim()).filter(Boolean)
+      : Array.isArray(raw.keys)
+        ? raw.keys.map((k) => String(k || '').trim()).filter(Boolean)
+        : [];
+    const title = cleanEntityTitle(rawComment || keys[0] || '');
+    if (!title || title.length > 70) continue;
+
+    const combined = `${rawComment} ${keys.join(' ')} ${content}`;
+    const explicitLocTag = /^\[(location|place|world)\]/i.test(rawComment);
+    const explicitCharTag = /^\[(relation|npc|char|character)\]/i.test(rawComment);
+    const isArcOrMeta = /^\[(arc|timeline|rule|system|lore)\]/i.test(rawComment);
+    if (isArcOrMeta) continue;
+
+    const locScore = (explicitLocTag ? 5 : 0) + (LOCATION_CUES_RE.test(title) ? 3 : 0) + (LOCATION_CUES_RE.test(content) ? 1 : 0);
+    const charScore = (explicitCharTag ? 5 : 0) + (CHARACTER_CUES_RE.test(content) ? 2 : 0) + (CHARACTER_CUES_RE.test(rawComment) ? 2 : 0);
+
+    if (locScore > charScore && locScore >= 2) {
+      const norm = title.toLowerCase();
+      if (!seenLoc.has(norm)) {
+        seenLoc.add(norm);
+        const parts = title.split(/[›>\/]/).map((p) => p.trim()).filter(Boolean);
+        locations.push({
+          id: `ext_loc_${locations.length + 1}_${Date.now()}`,
+          name: parts[parts.length - 1] || title,
+          parentHint: parts.length > 1 ? parts[parts.length - 2] : '',
+          fullPath: parts,
+          description: content.slice(0, 260),
+          keys: keys.slice(0, 5),
+          sourceBook: raw.bookName || '',
+          selected: true,
+        });
+      }
+    } else if (charScore >= 2) {
+      const norm = title.toLowerCase();
+      if (!seenChar.has(norm)) {
+        seenChar.add(norm);
+        const isMain = /(คนรัก|แฟน|คู่หมั้น|ตัวละครหลัก|love_interest|main|crush|พระเอก|นางเอก)/i.test(combined);
+        characters.push({
+          id: `ext_char_${characters.length + 1}_${Date.now()}`,
+          name: title,
+          role: isMain ? 'love_interest' : 'supporting',
+          summary: content.slice(0, 220),
+          keys: keys.slice(0, 5),
+          sourceBook: raw.bookName || '',
+          selected: true,
+        });
+      }
+    }
+  }
+
+  return { characters, locations };
+}
+
+/**
+ * 1-Click Lorebook -> Cast & World Atlas Extractor (Zero-API + Optional AI Separate Lane)
+ */
+/**
+ * @param {{ settings?: any, sampleBooks?: any[] | null, useAI?: boolean, apiConfig?: any }} [opts]
+ */
+export async function extractCanonFromActiveLorebooks({
+  settings = null,
+  sampleBooks = null,
+  useAI = false,
+  apiConfig = null,
+} = {}) {
+  const s = settings || storage.getGlobalSettings() || {};
+  const booksList = await listAvailableLorebooksWithState(s, sampleBooks);
+  const selectedNames = booksList.filter((b) => b.selected).map((b) => b.name);
+  const targetNames = selectedNames.length ? selectedNames : booksList.map((b) => b.name);
+
+  const wi = await loadNativeWorldInfo();
+  const collectedEntries = [];
+
+  for (const bookName of targetNames) {
+    let rawEntries = [];
+    if (wi && typeof wi.loadWorldInfo === 'function') {
+      try {
+        const data = await wi.loadWorldInfo(bookName);
+        rawEntries = Object.values(data?.entries || {});
+      } catch {
+        rawEntries = [];
+      }
+    } else if (Array.isArray(sampleBooks)) {
+      const found = sampleBooks.find((b) => b.name === bookName);
+      rawEntries = Array.isArray(found?.entries) ? found.entries : [];
+    }
+    for (const e of rawEntries) {
+      if (e && !e.disable && String(e.content || '').trim()) {
+        collectedEntries.push({ ...e, bookName });
+      }
+    }
+  }
+
+  if (useAI && apiConfig && collectedEntries.length > 0) {
+    const snippet = collectedEntries
+      .slice(0, 30)
+      .map((e, i) => `${i + 1}. [${e.bookName}] ${e.comment || ''}: ${String(e.content || '').slice(0, 350)}`)
+      .join('\n');
+    const systemPrompt =
+      'คุณคือระบบสกัด Canon จาก Lorebook (SillyCore v1.1) แยกตัวละครและสถานที่ออกมาเป็น JSON Object เท่านั้น ไม่มี markdown:\n{"characters":[{"name":"ชื่อ","role":"love_interest|supporting","summary":"คำอธิบายสั้น"}],"locations":[{"name":"ชื่อสถานที่","parentHint":"สถานที่แม่ถ้ามีหรือว่าง","description":"บรรยากาศสั้นๆ"}]}';
+    try {
+      const res = await runSeparateLaneRequest({
+        systemPrompt,
+        userPrompt: `[LOREBOOK ENTRIES]\n${snippet}`,
+        apiConfig,
+        maxTokens: 2048,
+        temperature: 0.25,
+      });
+      const parsed = parseTolerantJSON(res.content);
+      if (parsed.ok && parsed.data) {
+        const chars = (parsed.data.characters || [])
+          .filter((c) => c?.name)
+          .map((c, i) => ({
+            id: `ai_char_${i}_${Date.now()}`,
+            name: String(c.name).trim(),
+            role: c.role === 'love_interest' ? 'love_interest' : 'supporting',
+            summary: String(c.summary || '').trim(),
+            keys: [String(c.name).trim()],
+            sourceBook: targetNames[0] || '',
+            selected: true,
+          }));
+        const locs = (parsed.data.locations || [])
+          .filter((l) => l?.name)
+          .map((l, i) => ({
+            id: `ai_loc_${i}_${Date.now()}`,
+            name: String(l.name).trim(),
+            parentHint: String(l.parentHint || '').trim(),
+            fullPath: l.parentHint ? [String(l.parentHint).trim(), String(l.name).trim()] : [String(l.name).trim()],
+            description: String(l.description || '').trim(),
+            keys: [String(l.name).trim()],
+            sourceBook: targetNames[0] || '',
+            selected: true,
+          }));
+        return {
+          mode: 'ai',
+          booksScanned: targetNames,
+          totalEntriesScanned: collectedEntries.length,
+          characters: chars,
+          locations: locs,
+        };
+      }
+    } catch {
+      // Fall back to deterministic zero-API extractor
+    }
+  }
+
+  const local = extractCanonFromLorebookEntries(collectedEntries);
+  return {
+    mode: 'local_zero_api',
+    booksScanned: targetNames,
+    totalEntriesScanned: collectedEntries.length,
+    characters: local.characters,
+    locations: local.locations,
   };
 }
 

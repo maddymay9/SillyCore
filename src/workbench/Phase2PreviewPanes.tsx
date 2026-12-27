@@ -25,6 +25,9 @@ import {
   DIRECTOR_POVS,
   DIRECTOR_SCAN_DEPTHS,
   DIRECTOR_COUNT_OPTIONS,
+  DIRECTOR_PACING_STAGES,
+  getPacingStage,
+  recommendNextPacing,
   computeDirectorMaxTokens,
   buildDirectorPrompt,
   formatDirectorCutText,
@@ -33,6 +36,7 @@ import {
   removeBeatFromQueue,
   tickBeatQueue,
 } from '../../sillycore-extension/src/modules/director.js';
+import { playSfx } from '../../sillycore-extension/src/core/sfx.js';
 import {
   SCENE_PRESETS,
   ENHANCE_FOCUS_TARGETS,
@@ -455,12 +459,14 @@ export function DirectorPreviewPane({
     lengthCustom: '',
     customText: '',
     includeTimelineHooks: true,
+    pacing: 'rising',
+    selectedHookIds: [] as string[],
     ...(config || {}),
   };
 
   const [subTab, setSubTab] = useState<'direct' | 'config' | 'queue'>('direct');
-  const [result, setResult] = useState<{ situation: string; flatCuts: any[] } | null>(null);
-  const [prevResult, setPrevResult] = useState<{ situation: string; flatCuts: any[] } | null>(null);
+  const [result, setResult] = useState<{ situation: string; flatCuts: any[]; pacing?: string } | null>(null);
+  const [prevResult, setPrevResult] = useState<{ situation: string; flatCuts: any[]; pacing?: string } | null>(null);
   const [beats, setBeats] = useState<Array<{ id: string; title: string; directive: string; turnsRemaining: number; status: string }>>([
     {
       id: 'beat_demo_1',
@@ -474,7 +480,12 @@ export function DirectorPreviewPane({
   const [beatDir, setBeatDir] = useState('');
   const [beatTurns, setBeatTurns] = useState(2);
 
-  const openAnchorsCount = memories.filter((m) => m.status !== 'resolved').length;
+  const openAnchors = memories.filter((m) => m.status !== 'resolved');
+  const openAnchorsCount = openAnchors.length;
+  const selectedHookIds: string[] = Array.isArray(cfg.selectedHookIds) ? cfg.selectedHookIds : [];
+  const activePacing = getPacingStage(cfg.pacing);
+  const pacingHint = recommendNextPacing(cfg.pacing, result ? [result] : []);
+
   const effectiveTokens = computeDirectorMaxTokens({
     count: cfg.count,
     length: cfg.length,
@@ -500,17 +511,21 @@ export function DirectorPreviewPane({
         lengthCustom: cfg.lengthCustom,
         customNote: cfg.customText,
         includeTimelineHooks: cfg.includeTimelineHooks,
+        pacing: cfg.pacing,
+        selectedHookIds,
         userName: 'มีน',
         charName: 'คิริน',
       }),
-    [memories, cfg]
+    [memories, cfg, selectedHookIds]
   );
 
   const handleGenerate = () => {
     if (result) setPrevResult(result);
-    const firstPromise = memories.find((m) => m.type === 'promise' || m.type === 'plan');
+    const targetedAnchor = openAnchors.find((m) => selectedHookIds.includes(m.id));
+    const firstPromise = targetedAnchor || memories.find((m) => m.type === 'promise' || m.type === 'plan');
     const noteSuffix = cfg.customText.trim() ? ` (${cfg.customText.trim()})` : '';
     const povTag = DIRECTOR_POVS[cfg.pov as keyof typeof DIRECTOR_POVS]?.label || 'เน้นฝั่ง {{user}}';
+    const pacingTag = activePacing.short;
 
     const pool = [
       {
@@ -582,10 +597,12 @@ export function DirectorPreviewPane({
     ];
 
     setResult({
-      situation: `มีนและคิรินกำลังเผชิญเส้นตายเซ็นสัญญาเช่าตึกแถวคาเฟ่ (สแกน ${cfg.scanDepth} แชท · โหมด ${DIRECTOR_MODES[cfg.mode as keyof typeof DIRECTOR_MODES]?.label} · ${povTag})`,
+      pacing: cfg.pacing,
+      situation: `มีนและคิรินกำลังเผชิญเส้นตายเซ็นสัญญาเช่าตึกแถวคาเฟ่ (จังหวะ ${pacingTag} · สแกน ${cfg.scanDepth} แชท · ปมเลือก ${selectedHookIds.length} · ${povTag})`,
       flatCuts: pool.slice(0, Number(cfg.count) || 4),
     });
-    showToast(`สร้าง ${cfg.count} ตัวเลือก Director (Auto Max Tokens: ${effectiveTokens}) สำเร็จ`);
+    playSfx('success');
+    showToast(`สร้าง ${cfg.count} ตัวเลือก Director v3 (จังหวะ: ${pacingTag} · Auto Cap: ${effectiveTokens}t)`);
   };
 
   const handleApplyOption = async (opt: any) => {
@@ -639,13 +656,14 @@ export function DirectorPreviewPane({
     <div className="space-y-3">
       <div className="rounded-2xl border sc-hairline px-4 py-3 flex items-center justify-between gap-3" style={{ background: 'var(--sc-card)' }}>
         <div className="min-w-0">
-          <div className="text-[13px] font-bold">Director v2.1 (ผู้กำกับฉาก &amp; Time Skip)</div>
+          <div className="text-[13px] font-bold">Director v3 (ผู้กำกับฉาก · Pacing &amp; Hooks)</div>
           <div className="text-[11px] sc-text-muted">
-            สแกน <strong className="font-mono-tabular">{cfg.scanDepth}</strong> แชท (แยกเลน) ·{' '}
-            <strong className="font-mono-tabular">{cfg.count}</strong> ตัวเลือก · ปมค้าง <strong className="font-mono-tabular">{openAnchorsCount}</strong>
+            จังหวะ <strong style={{ color: activePacing.color }}>{activePacing.short}</strong> · สแกน{' '}
+            <strong className="font-mono-tabular">{cfg.scanDepth}</strong> แชท · ปมเลือก{' '}
+            <strong className="font-mono-tabular">{selectedHookIds.length}/{openAnchorsCount}</strong>
           </div>
         </div>
-        <SwitchBtn checked={enabled} onChange={onToggle} label="Director v2.1" />
+        <SwitchBtn checked={enabled} onChange={onToggle} label="Director v3" />
       </div>
 
       <div className="flex gap-1 p-1 rounded-xl border sc-hairline" style={{ background: 'var(--sc-input-bg)' }}>
@@ -855,52 +873,173 @@ export function DirectorPreviewPane({
       )}
 
       {subTab === 'direct' && (
-        <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
-          <div className="grid grid-cols-2 gap-1.5">
-            {Object.values(DIRECTOR_MODES).map((m: any) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onUpdateConfig({ mode: m.id })}
-                className={`py-2 px-2.5 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
-                  cfg.mode === m.id ? 'sc-accent-bg' : 'sc-surface-alt sc-text-muted sc-hairline'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-          <p className="text-[11px] sc-text-muted">{(DIRECTOR_MODES as any)[cfg.mode]?.desc}</p>
-
-          <textarea
-            rows={2}
-            value={cfg.customText}
-            onChange={(e) => onUpdateConfig({ customText: e.target.value })}
-            placeholder={
-              cfg.mode === 'custom'
-                ? 'ระบุคำสั่งกำกับฉากเอง เช่น ตัดฉากไปเช้าวันถัดไป หรือ ให้เพื่อนเก่ามาเคาะประตู...'
-                : 'คำสั่งเสริมถึงผู้กำกับ (ไม่บังคับ)...'
-            }
-            className="w-full rounded-xl border sc-hairline px-3 py-2 text-xs outline-none"
-            style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
-          />
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold">บรรยายสรุป Time Skip (แบบนิยาย)</div>
-              <div className="text-[11px] sc-text-muted">สร้าง timeskip_narration เล่าเรื่องราวช่วงที่ข้ามไป</div>
+        <div className="space-y-3">
+          {/* 5-Stage Story Pacing / Tension Meter */}
+          <div className="rounded-2xl border sc-hairline p-4 space-y-2.5" style={{ background: 'var(--sc-card)' }}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold">จังหวะเรื่อง (Story Pacing / Tension Meter)</span>
+              <span className="font-mono-tabular text-[11px] font-bold" style={{ color: activePacing.color }}>
+                {activePacing.label}
+              </span>
             </div>
-            <SwitchBtn checked={cfg.timeskip !== false} onChange={(v) => onUpdateConfig({ timeskip: v })} label="Time Skip Narration" />
+            <div className="grid grid-cols-5 gap-1.5 items-end">
+              {DIRECTOR_PACING_STAGES.map((p: any) => {
+                const isAct = cfg.pacing === p.id;
+                const barH: Record<string, number> = { calm: 10, rising: 18, tense: 26, climax: 34, cooldown: 16 };
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      playSfx('toggle');
+                      onUpdateConfig({ pacing: p.id });
+                    }}
+                    className="rounded-xl border px-1.5 py-2 flex flex-col items-center gap-1.5 cursor-pointer transition-all"
+                    style={{
+                      background: isAct ? 'var(--sc-surface-alt)' : 'var(--sc-input-bg)',
+                      borderColor: isAct ? p.color : 'var(--sc-border)',
+                    }}
+                  >
+                    <span
+                      className="w-full rounded-md transition-opacity"
+                      style={{
+                        height: barH[p.id] || 16,
+                        background: p.color,
+                        opacity: isAct ? 0.95 : 0.3,
+                      }}
+                    />
+                    <span
+                      className="text-[10.5px] font-bold leading-none"
+                      style={{ color: isAct ? p.color : 'var(--sc-text-muted)' }}
+                    >
+                      {p.short}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] sc-text-muted leading-relaxed">{activePacing.guide}</p>
+            <div
+              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border sc-hairline text-[11px]"
+              style={{ background: 'var(--sc-input-bg)' }}
+            >
+              <span className="sc-text-muted leading-snug">
+                แนะนำรอบนี้:{' '}
+                <strong style={{ color: 'var(--sc-text)' }}>{getPacingStage(pacingHint.nextId).short}</strong> — {pacingHint.reason}
+              </span>
+              {pacingHint.nextId !== cfg.pacing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSfx('toggle');
+                    onUpdateConfig({ pacing: pacingHint.nextId });
+                  }}
+                  className="px-2 py-1 rounded-lg border sc-hairline text-[10.5px] font-semibold cursor-pointer shrink-0"
+                  style={{ background: 'var(--sc-surface-alt)' }}
+                >
+                  ใช้ระดับนี้
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleGenerate}
-              className="flex-1 sc-accent-bg py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
-            >
-              วิเคราะห์และสร้าง {cfg.count} ตัวเลือก
-            </button>
+          {/* Targeted Hook Picker */}
+          {openAnchors.length > 0 && (
+            <div className="rounded-2xl border sc-hairline p-4 space-y-2" style={{ background: 'var(--sc-card)' }}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">เลือกปมเฉพาะที่อยากขยี้ (Targeted Hook Picker)</span>
+                {selectedHookIds.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateConfig({ selectedHookIds: [] })}
+                    className="px-2 py-0.5 rounded-lg border sc-hairline text-[10.5px] font-semibold cursor-pointer"
+                    style={{ background: 'var(--sc-surface-alt)' }}
+                  >
+                    ล้าง ({selectedHookIds.length})
+                  </button>
+                ) : (
+                  <span className="text-[11px] sc-text-muted">แตะเลือกได้หลายปม</span>
+                )}
+              </div>
+              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                {openAnchors.map((anc) => {
+                  const picked = selectedHookIds.includes(anc.id);
+                  return (
+                    <button
+                      key={anc.id}
+                      type="button"
+                      onClick={() => {
+                        playSfx('toggle');
+                        const next = picked
+                          ? selectedHookIds.filter((id) => id !== anc.id)
+                          : [...selectedHookIds, anc.id];
+                        onUpdateConfig({ selectedHookIds: next });
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-xl border flex items-start gap-2 cursor-pointer transition-colors"
+                      style={{
+                        background: picked ? 'var(--sc-surface-alt)' : 'var(--sc-input-bg)',
+                        borderColor: picked ? 'var(--sc-accent)' : 'var(--sc-border)',
+                      }}
+                    >
+                      <span className="text-xs shrink-0" style={{ color: picked ? 'var(--sc-accent)' : 'var(--sc-text-muted)' }}>
+                        {picked ? '★' : '○'}
+                      </span>
+                      <span className="text-[11.5px] leading-snug">
+                        <strong className="sc-accent-text">[{anc.type}]</strong> {anc.text}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="rounded-2xl border sc-hairline p-4 space-y-3" style={{ background: 'var(--sc-card)' }}>
+            <div className="grid grid-cols-2 gap-1.5">
+              {Object.values(DIRECTOR_MODES).map((m: any) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onUpdateConfig({ mode: m.id })}
+                  className={`py-2 px-2.5 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
+                    cfg.mode === m.id ? 'sc-accent-bg' : 'sc-surface-alt sc-text-muted sc-hairline'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] sc-text-muted">{(DIRECTOR_MODES as any)[cfg.mode]?.desc}</p>
+
+            <textarea
+              rows={2}
+              value={cfg.customText}
+              onChange={(e) => onUpdateConfig({ customText: e.target.value })}
+              placeholder={
+                cfg.mode === 'custom'
+                  ? 'ระบุคำสั่งกำกับฉากเอง เช่น ตัดฉากไปเช้าวันถัดไป หรือ ให้เพื่อนเก่ามาเคาะประตู...'
+                  : 'คำสั่งเสริมถึงผู้กำกับ (ไม่บังคับ)...'
+              }
+              className="w-full rounded-xl border sc-hairline px-3 py-2 text-xs outline-none"
+              style={{ background: 'var(--sc-input-bg)', color: 'var(--sc-text)' }}
+            />
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold">บรรยายสรุป Time Skip (แบบนิยาย)</div>
+                <div className="text-[11px] sc-text-muted">สร้าง timeskip_narration เล่าเรื่องราวช่วงที่ข้ามไป</div>
+              </div>
+              <SwitchBtn checked={cfg.timeskip !== false} onChange={(v) => onUpdateConfig({ timeskip: v })} label="Time Skip Narration" />
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleGenerate}
+                className="flex-1 sc-accent-bg py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                วิเคราะห์และสร้าง {cfg.count} ตัวเลือก ({activePacing.short})
+              </button>
             {prevResult && (
               <button
                 type="button"
@@ -968,6 +1107,7 @@ export function DirectorPreviewPane({
               พร้อมสแกน <span className="font-mono-tabular">{cfg.scanDepth}</span> ข้อความล่าสุด ({promptInfo.userPrompt.length} ตัวอักษร) · ปรับ POV/ความยาว/Max Tokens ในแท็บ "สแกน &amp; POV"
             </div>
           )}
+        </div>
         </div>
       )}
     </div>

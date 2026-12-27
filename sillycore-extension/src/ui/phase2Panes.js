@@ -21,6 +21,9 @@ import {
   DIRECTOR_POVS,
   DIRECTOR_SCAN_DEPTHS,
   DIRECTOR_COUNT_OPTIONS,
+  DIRECTOR_PACING_STAGES,
+  getPacingStage,
+  recommendNextPacing,
   computeDirectorMaxTokens,
   generateDirectorSceneOptions,
   insertDirectorCutToInput,
@@ -28,6 +31,7 @@ import {
   addBeatToQueue,
   removeBeatFromQueue,
 } from '../modules/director.js';
+import { playSfx } from '../core/sfx.js';
 import {
   SCENE_PRESETS,
   ENHANCE_FOCUS_TARGETS,
@@ -240,17 +244,24 @@ export async function renderDirectorPane(settings, chatId, p2) {
     timeskip: true,
     scanDepth: 15,
     count: 4,
-    maxTokens: 2048,
+    maxTokens: 4096,
     length: 'medium',
     lengthCustom: '',
     customText: '',
     includeTimelineHooks: true,
+    pacing: 'rising',
+    selectedHookIds: [],
     ...(settings.director || {}),
   };
   const dir = p2.director;
   const chatState = await storage.loadChatState(chatId);
   const beats = (chatState.directorBeats || []).filter((b) => b.status === 'queued');
-  const historyCount = (chatState.directorHistory || []).length;
+  const historyList = chatState.directorHistory || [];
+  const historyCount = historyList.length;
+  const openAnchors = (chatState.timeline?.anchors || []).filter((a) => a && a.status !== 'resolved');
+  const selectedHookSet = new Set(Array.isArray(cfg.selectedHookIds) ? cfg.selectedHookIds : []);
+  const activePacing = getPacingStage(cfg.pacing);
+  const pacingHint = recommendNextPacing(cfg.pacing, historyList);
   const effectiveTokens = computeDirectorMaxTokens({
     count: cfg.count,
     length: cfg.length,
@@ -262,8 +273,8 @@ export async function renderDirectorPane(settings, chatId, p2) {
     <div class="sc-card">
       <div class="sc-row" style="border:none;padding:0">
         <div class="sc-row-info">
-          <div class="sc-row-name">Director v2.1 (ผู้กำกับฉาก &amp; Time Skip)</div>
-          <div class="sc-row-sub">สแกน ${cfg.scanDepth} แชท (แยกเลน) · ${cfg.count} ตัวเลือก · ปมค้าง ${(chatState.timeline?.anchors || []).filter((a) => a.status !== 'resolved').length}</div>
+          <div class="sc-row-name">Director v3 (ผู้กำกับฉาก · Pacing &amp; Hooks)</div>
+          <div class="sc-row-sub">จังหวะ: <strong style="color:${activePacing.color}">${esc(activePacing.short)}</strong> · สแกน ${cfg.scanDepth} แชท · ปมเลือก ${selectedHookSet.size}/${openAnchors.length}</div>
         </div>
         ${renderSwitchHtml('director', st.enabled)}
       </div>
@@ -412,9 +423,66 @@ export async function renderDirectorPane(settings, chatId, p2) {
     `
     : '<p class="sc-card-desc">เลือกโหมดด้านบนแล้วกดวิเคราะห์ ระบบจะสร้างตัวเลือกแยกตามเหตุการณ์พร้อมบรรยาย Time Skip และตัวเลือกส่งเข้าช่องแชทหรือฉีดคำสั่งตรง</p>';
 
+  const pacingHeights = { calm: 10, rising: 18, tense: 26, climax: 34, cooldown: 16 };
+  const pacingCard = `
+    <div class="sc-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <h3 class="sc-card-title" style="margin:0">จังหวะเรื่อง (Story Pacing / Tension Meter)</h3>
+        <span class="sc-mono" style="font-size:11px;font-weight:700;color:${activePacing.color}">${esc(activePacing.label)}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;align-items:end;margin-top:4px">
+        ${DIRECTOR_PACING_STAGES.map((p) => {
+          const isAct = cfg.pacing === p.id;
+          return `
+            <button type="button" class="sc-preset-item ${isAct ? 'is-active' : ''}" style="padding:7px 4px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:5px;border-color:${isAct ? p.color : 'var(--sc-border)'}" data-sc-action="p2-dir-pacing" data-pacing="${p.id}">
+              <span style="display:block;width:100%;height:${pacingHeights[p.id]}px;border-radius:6px;background:${p.color};opacity:${isAct ? '0.95' : '0.32'}"></span>
+              <span style="font-size:10.5px;font-weight:700;color:${isAct ? p.color : 'var(--sc-text-muted)'}">${esc(p.short)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+      <div class="sc-card-desc">${esc(activePacing.guide)}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;background:var(--sc-input-bg);border:1px solid var(--sc-border);font-size:11px">
+        <span style="color:var(--sc-text-muted)">แนะนำรอบนี้: <strong style="color:var(--sc-text)">${esc(getPacingStage(pacingHint.nextId).short)}</strong> — ${esc(pacingHint.reason)}</span>
+        ${pacingHint.nextId !== cfg.pacing
+          ? `<button type="button" class="sc-btn" style="min-height:26px;padding:2px 8px;font-size:10.5px;flex-shrink:0" data-sc-action="p2-dir-pacing" data-pacing="${pacingHint.nextId}">ใช้ระดับนี้</button>`
+          : ''}
+      </div>
+    </div>
+  `;
+
+  const hookPickerCard = openAnchors.length
+    ? `
+      <div class="sc-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <h3 class="sc-card-title" style="margin:0">เลือกปมเฉพาะที่อยากขยี้ (Targeted Hook Picker)</h3>
+          ${selectedHookSet.size > 0
+            ? `<button type="button" class="sc-btn" style="min-height:26px;padding:2px 8px;font-size:10.5px" data-sc-action="p2-dir-hooks-clear">ล้างที่เลือก (${selectedHookSet.size})</button>`
+            : `<span class="sc-card-desc" style="margin:0">เลือกได้หลายปม</span>`}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto">
+          ${openAnchors
+            .slice(0, 10)
+            .map((anc) => {
+              const picked = selectedHookSet.has(anc.id);
+              return `
+                <button type="button" class="sc-preset-item ${picked ? 'is-active' : ''}" style="padding:7px 10px;text-align:left;display:flex;align-items:flex-start;gap:8px" data-sc-action="p2-dir-hook-toggle" data-id="${esc(anc.id)}">
+                  <span style="font-size:12px;color:${picked ? 'var(--sc-accent)' : 'var(--sc-text-muted)'}">${picked ? '★' : '○'}</span>
+                  <span style="font-size:11.5px;line-height:1.4;flex:1"><strong style="color:var(--sc-accent)">[${esc(anc.type || 'anchor')}]</strong> ${esc(anc.text)}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `
+    : '';
+
   return `
     ${header}
     ${segBar}
+    ${pacingCard}
+    ${hookPickerCard}
     <div class="sc-card">
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px">
         ${Object.values(DIRECTOR_MODES)
@@ -448,7 +516,7 @@ export async function renderDirectorPane(settings, chatId, p2) {
 
       <div style="display:flex;gap:8px">
         <button type="button" class="sc-btn sc-btn-primary" style="flex:1" data-sc-action="p2-dir-generate" ${dir.loading ? 'disabled' : ''}>
-          ${dir.loading ? 'กำลังวิเคราะห์ฉาก...' : `วิเคราะห์และสร้าง ${cfg.count} ตัวเลือก`}
+          ${dir.loading ? 'กำลังวิเคราะห์ฉาก...' : `วิเคราะห์และสร้าง ${cfg.count} ตัวเลือก (${activePacing.short})`}
         </button>
         ${historyCount > 0
           ? `<button type="button" class="sc-btn" data-sc-action="p2-dir-history">ผลครั้งก่อน (${historyCount})</button>`
@@ -806,6 +874,25 @@ export async function handlePhase2Action({ action, dataset, dialog, p2, chatId, 
     render();
     return true;
   }
+  if (action === 'p2-dir-pacing' && dataset.pacing) {
+    storage.saveGlobalSettings({ director: { ...(settings.director || {}), pacing: dataset.pacing } });
+    playSfx('toggle');
+    render();
+    return true;
+  }
+  if (action === 'p2-dir-hook-toggle' && dataset.id) {
+    const prev = Array.isArray(settings.director?.selectedHookIds) ? settings.director.selectedHookIds : [];
+    const next = prev.includes(dataset.id) ? prev.filter((x) => x !== dataset.id) : [...prev, dataset.id];
+    storage.saveGlobalSettings({ director: { ...(settings.director || {}), selectedHookIds: next } });
+    playSfx('toggle');
+    render();
+    return true;
+  }
+  if (action === 'p2-dir-hooks-clear') {
+    storage.saveGlobalSettings({ director: { ...(settings.director || {}), selectedHookIds: [] } });
+    render();
+    return true;
+  }
   if (action === 'p2-dir-history') {
     const chatState = await storage.loadChatState(chatId);
     if (chatState.directorHistory?.length) {
@@ -837,14 +924,17 @@ export async function handlePhase2Action({ action, dataset, dialog, p2, chatId, 
         timeskip: dCfg.timeskip !== false,
         scanDepth: dCfg.scanDepth || 15,
         count: dCfg.count || 4,
-        maxTokens: dCfg.maxTokens || 2048,
+        maxTokens: dCfg.maxTokens || 4096,
         length: dCfg.length || 'medium',
         lengthCustom: dCfg.lengthCustom || '',
         customNote: customText,
         includeTimelineHooks: dCfg.includeTimelineHooks !== false,
+        pacing: dCfg.pacing || 'rising',
+        selectedHookIds: Array.isArray(dCfg.selectedHookIds) ? dCfg.selectedHookIds : [],
         userName: ctx?.name1 || 'User',
         charName: ctx?.name2 || 'Character',
       });
+      playSfx('success');
     } catch (err) {
       p2.director.error = err.message || 'วิเคราะห์ฉากไม่สำเร็จ';
     } finally {
@@ -857,6 +947,7 @@ export async function handlePhase2Action({ action, dataset, dialog, p2, chatId, 
     const opt = p2.director.result?.flatCuts?.[Number(dataset.idx)];
     if (opt) {
       insertDirectorCutToInput(opt, { includeTimeskip: settings.director?.timeskip !== false });
+      playSfx('success');
       dialog.close();
     }
     return true;
@@ -870,6 +961,7 @@ export async function handlePhase2Action({ action, dataset, dialog, p2, chatId, 
         enabled: true,
         includeTimeskip: settings.director?.timeskip !== false,
       });
+      playSfx('success');
       p2.director.statusMsg = opt.isTimeSkip
         ? `ฉีดคำสั่ง "${opt.label}" + อัปเดตปฏิทินกลางแล้ว`
         : `ฉีดคำสั่งกำกับฉาก "${opt.label}" เข้าเทิร์นถัดไปแล้ว`;

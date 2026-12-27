@@ -1190,7 +1190,7 @@ export async function scanWorldSeparateLane({ apiConfig, chatId, chatMessages = 
  * Export World Atlas Locations (with hierarchy) & Knowledge Base entries into Native ST Lorebook
  * (or portable ST World Info JSON when running in Preview Workbench).
  */
-export async function exportWorldToLorebook(worldData, worldName = '') {
+export function buildWorldLorebookEntries(worldData) {
   const w = ensureWorldStateShape(worldData);
   const entries = [];
 
@@ -1225,5 +1225,9 @@ export async function exportWorldToLorebook(worldData, worldName = '') {
     });
   }
 
-  return exportEntriesToLorebook(worldName, entries);
+  return entries;
+}
+
+export async function exportWorldToLorebook(worldData, worldName = '') {
+  return exportEntriesToLorebook(worldName, buildWorldLorebookEntries(worldData));
 }

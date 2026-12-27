@@ -11,10 +11,10 @@
 | รายการ | ค่าปัจจุบัน |
 | --- | --- |
 | **ชื่อโปรเจค** | **SillyCore** (Native SillyTavern Third-Party Extension + 1:1 Preview Workbench) |
-| **เวอร์ชันปัจจุบัน** | `v1.0.0` (Final Release) |
+| **เวอร์ชันปัจจุบัน** | `v1.1.0` (Phase 5.1) |
 | **อัปเดตล่าสุด** | `2026-12-26` (26 ธันวาคม 2026) |
-| **เฟสปัจจุบัน** | **v1.0.0 Final Release — Phase 4.3 Complete (32K Token Ceilings, Phone Canon Guard, 7-Read / 4-Export Lorebook Hub, Toggleable Quick Select Bar & Release QA Self-Check)** |
-| **สถานะ Roadmap** | **100% Complete (Phase 1 → Phase 4.3 ครบทุกเฟส)** — พร้อมติดตั้งใช้งานจริงผ่าน SillyTavern GitHub Extension URL |
+| **เฟสปัจจุบัน** | **Phase 5.1 Complete (`v1.1.0`) — Lorebook & Canon Intelligence Suite, Director v3 Tension Meter & Hook Picker, Optional Tactile SFX** |
+| **เฟสถัดไป (Next)** | **Phase 5.2 (`v1.2.0`) — Relations v4 Relationship Web (SVG 0 API) + World Atlas v4 Live NPC Tokens on Blueprint Map & AI Auto-Placement** |
 | **GitHub Repository** | `https://github.com/maddymay9/SillyCore` |
 | **เทคโนโลยี Extension** | Pure Vanilla JavaScript (ES Modules, Zero Build Step, **Zero Demo Data**) + Native SillyTavern Context & `world-info.js` |
 | **Preview Workbench** | React + Vite + Tailwind CSS (`src/App.tsx`) จำลองหน้าต่าง Frosted-Glass App Launcher + Interactive Narrative OS เหมือนใน ST 100% |
@@ -38,9 +38,9 @@
 
 | โมดูล | ความสามารถต้นฉบับที่รักษาไว้ 100% | นวัตกรรมที่ต่อยอดเพิ่ม (v2 / v3 Upgrades) | สถานะ |
 | --- | --- | --- | --- |
-| **1. Control Center** | 8 ธีมสี, API settings, Backup/Import | Master Switches 10 โมดูล, เลือกโหมด Piggyback/Lane/Manual รายโมดูล, **Global 32K Token Ceiling (Output สูงสุด 32,768t + Context Budget 32,000t)**, **Lorebook & QA Hub (7 อ่าน / 4 ส่งออก + Live Self-Check)**, **สวิตช์เปิด-ปิดแถบ Quick Select ครบ 4 จุด**, Storage 3 โหมด, Unified Injection Inspector นับ Token จริง, Legacy Key Sanitizer, What's New Notifier | `[x]` Ready (v1.0.0) |
-| **2. Reply Studio (Wheel v2)** | จำนวน 1–6 ตัวเลือก, Token presets (`~50/~150/~300/~400+`), สไตล์คั่นจุลภาค, มุมมอง 1st/3rd, ใส่ช่องพิมพ์/ส่งทันที | **4-Zone Persona-Lock**, ส่งข้อความ AI ล่าสุด **เต็ม 100%**, **เชื่อมอ่าน Active ST Lorebook**, เพดาน Output สูงสุด `16,384t`, ดึงตัวอย่างสำนวนผู้เล่น 3–5 เทิร์น, Lane-Aware `scanDepth` (`3–20`) | `[x]` Ready (v1.0.0) |
-| **3. Director v2.1** | 5 โหมด (`event`/`general`/`inject`/`plot_push`/`custom`), สวิตช์บรรยาย Time Skip, 2–8 ตัวเลือก, ความยาว 5 ระดับ+กำหนดเอง, Max Tokens Auto-Budget, 3 POV (`user`/`char`/`god`), ดูผลครั้งก่อน | **เชื่อมอ่าน Active ST Lorebook** + ปมค้าง Timeline + Live Scene อัตโนมัติ, ขยายเพดาน Output สูงสุด **`32,768t`**, **Time Skip Auto-Hook**, **Beat Queue**, `scanDepth` (`5–100`) | `[x]` Ready (v1.0.0) |
+| **1. Control Center** | 8 ธีมสี, API settings, Backup/Import | Master Switches 10 โมดูล, **Global 32K Token Ceiling (32,768t)**, **Lorebook & Canon Intelligence (Multi-Lorebook Selective Filter + ★ Priority Tiers, Export Diff Preview, 1-Click Cast & World Extractor 0 API/AI)**, **Optional Tactile SFX (Web Audio, OFF default)**, สวิตช์เปิด-ปิดแถบ Quick Select ครบ 4 จุด, Storage 3 โหมด, Unified Injection Inspector, Release QA Self-Check | `[x]` Ready (v1.1.0) |
+| **2. Reply Studio (Wheel v2)** | จำนวน 1–6 ตัวเลือก, Token presets (`~50/~150/~300/~400+`), สไตล์คั่นจุลภาค, มุมมอง 1st/3rd, ใส่ช่องพิมพ์/ส่งทันที | **4-Zone Persona-Lock**, ส่งข้อความ AI ล่าสุด **เต็ม 100%**, **เชื่อมอ่าน Active ST Lorebook (รองรับ Selective & Priority)**, เพดาน Output สูงสุด `16,384t`, ดึงตัวอย่างสำนวนผู้เล่น 3–5 เทิร์น, Lane-Aware `scanDepth` (`3–20`) | `[x]` Ready (v1.1.0) |
+| **3. Director v3** | 5 โหมด (`event`/`general`/`inject`/`plot_push`/`custom`), สวิตช์บรรยาย Time Skip, 2–8 ตัวเลือก, ความยาว 5 ระดับ+กำหนดเอง, Max Tokens Auto-Budget, 3 POV (`user`/`char`/`god`), ดูผลครั้งก่อน | **Story Pacing / Tension Meter 5 ระดับ** (`calm/rising/tense/climax/cooldown` + ปุ่มแนะนำจังหวะอัตโนมัติ), **Targeted Hook Picker** (ติ๊กเลือกปมค้าง/คำสัญญาจาก Timeline เฉพาะจุด), เชื่อมอ่าน Active ST Lorebook + Live Scene, เพดาน Output **`32,768t`**, Time Skip Auto-Hook, Beat Queue, `scanDepth` (`5–100`) | `[x]` Ready (v1.1.0) |
 | **4. Enhance v2.1** | Multi-Select Focus Targets 6 ด้าน, Think Depth 4 ระดับ (ถึง Extreme ~800w), สวิตช์ Auto-Clear หลัง 1 เทิร์น, อัปโหลด ST Preset `.json` เปิด/ปิดรายโมดูล | **1-Click Scene Mode Presets** (Slow Burn / High Drama / Mystery / Action / Slice of Life) + **CoT `<think>` Safety Guard** ป้องกันแท็กหลุดบนโมเดลทั่วไป | `[x]` Ready (v1.0.0) |
 | **5. NPC Forge v2.1** | สร้าง 1–5 ตัว, ใช้บริบท CharDesc/Scenario/Lorebook, วิธีโผล่ในฉาก (`ai`/`custom`) + ส่งฉากเปิดตัวเข้าช่องพิมพ์ | **อ่าน Active ST Lorebook + กันชื่อซ้ำจาก Lorebook & Roster**, **Quick-Promote** ตัวประกอบจาก Timeline, **1-Click Ecosystem Publish (ส่งออก ST Lorebook + Relations + World KB + Timeline)**, เพดาน Output `16,384t`, `scanDepth` (`5–40`) | `[x]` Ready (v1.0.0) |
 | **6. Relations v3.6** | โหมดโลกก่อนเริ่ม (`1v1` / `RPG` / `กำหนดเอง`) + สแกนตัวละครก่อนเริ่ม, Roster หลายตัว, 3 แกน (`-2000..2000`), 8 Presets, Role Lock, 4 สถานะพิเศษ Multi-Axis, อารมณ์, ภาษารัก (`×1.5/×1.2`), Diary | **Otome/VN Bond Folio UI**, **อ่าน Active ST Lorebook ตอนสแกน/วิเคราะห์ + ส่งออกตัวละครเข้า ST Lorebook (1 คลิก)**, 0-API 1v1 Card Reader + AI Pre-Scanner Checklist, **Delta Guard**, **Active Moods Stack** ลดความแรงอัตโนมัติ, Piggyback + Separate Lane (`scanDepth 3–20`) | `[x]` Ready (v1.0.0) |
@@ -94,7 +94,14 @@
 - [x] **World Atlas v3.7 — Zero-API Visual Blueprint Map & Collapsible Tree (`worldState.js`, `phase3Panes.js`, `Phase3PreviewPanes.tsx`):** มุมมองผังสถาปัตยกรรม SVG ฟรี 0 API (โซนหลัก + เส้นเชื่อม Bezier + ไอคอนห้องภาษาไทย/อังกฤษ + จุดเรืองแสงพิกัดปัจจุบัน + ซูม + Node Inspector) และระบบย่อ/ขยายห้องย่อยพร้อมตัวนับจำนวนลูก + ปุ่ม `ย่อทั้งหมด`/`ขยายทั้งหมด`
 - [x] **Timeline v3 Full UI (`timeline.js`, `phase4Panes.js`, `Phase4PreviewPanes.tsx`, `index.js`):** ครบ 4 แท็บ (`ไทม์ไลน์` / `ความจำ` / `ซ่อน /hide` / `Recall`) — Vertical Chronological Spine + Story Clock Hero, Local (0 API) & AI Separate-Lane Arc Rollup (พร้อม Unroll กลับคืน), Safe Rolling `/hide` (Archive ข้อความดิบลง IndexedDB ก่อนซ่อน + 1-Click Undo), Anchor Manager (Pin / Resolve / ★ / BM25 0-API Search) และ Token-Budgeted Recall Directive
 - [x] **Phase 4.2 — Phone v2 (6-App Interactive Smartphone Suite) (`phone.js`, `phonePane.js`, `Phase4PhonePreview.tsx`, `index.js`, `quickBar.js`):** Chat / Search / Social Feed / Shopping / Banking / Calendar เชื่อม Unified Story Clock + ดึงรายชื่อจาก `chatState.castSetup` & Relations (0 API) + Smart Unread Injection + 3-Way Cross-Sync (ช้อป→หัก Bank+เข้า World Bag, โอน→สลิปแชท, เสิร์ช→World KB, ปฏิทิน↔Timeline)
-- [ ] **Phase 4.3 — Final Release QA (`v1.0.0`):** ตรวจสอบการติดตั้งผ่าน GitHub URL บน SillyTavern Desktop + Android Mobile และ Flow การ Migrate เซฟเก่า Tavern Helper ครบวงจร
+- [x] **Phase 4.3 — Final Release QA (`v1.0.0`):** ขยายเพดาน Token สูงสุด 32K, แก้ Phone Canon Guard, เชื่อม Native ST Lorebook ครบ 7 ขาอ่าน / 4 ขาส่งออก, สวิตช์เปิด-ปิดแถบ Quick Select 4 จุด และตัวตรวจ Release Health Check QA อัตโนมัติ
+
+### Phase 5: Canon Intelligence, Director v3, Tactile SFX & Living Visual Graphs (`v1.1.0` → `v1.2.0`) — **IN PROGRESS (5.1 DONE)**
+- [x] **Phase 5.1 — Lorebook & Canon Intelligence Suite (`lorebook.js`, `panel.js`, `App.tsx`):** Multi-Lorebook Selective Filter (`auto`/`selective`) + `★ หลัก` Priority Tiers, Lorebook Export Diff Preview (`NEW` / `UPDATE` / `SAME` พร้อมติ๊กเลือกรายข้อ), และ 1-Click Lorebook → Cast & World Atlas Extractor (0 API + AI Separate Lane)
+- [x] **Phase 5.1 — Director v3 (`director.js`, `phase2Panes.js`, `Phase2PreviewPanes.tsx`):** มาตรวัดแรงตึงเครียด 5 ระดับ (Story Pacing / Tension Meter + Auto-Pacing Recommender) + Targeted Hook Picker ติ๊กเลือกปมค้างจาก Timeline ส่งเข้า Prompt Director เฉพาะจุด
+- [x] **Phase 5.1 — Optional Tactile SFX (`sfx.js`, `storage.js`, `panel.js`, `App.tsx`):** เสียงสัมผัส UI สังเคราะห์ด้วย Web Audio API 5 แบบ (ปิดเป็นค่าเริ่มต้น OFF + ปรับความดัง + ทดสอบเสียงใน Settings → ธีม)
+- [ ] **Phase 5.2 (`v1.2.0`) — Relations v4 Relationship Web:** ผังสายใยความสัมพันธ์ SVG สวยงามฟรี 0 API แสดงตัวผู้เล่น + Cast รอบวง + เส้นความสัมพันธ์ `NPC ↔ NPC` + ฟิลเตอร์และ Inspector
+- [ ] **Phase 5.2 (`v1.2.0`) — World Atlas v4 Live NPC Tokens on Blueprint Map + AI Auto-Placement:** แสดงเหรียญ Avatar ของตัวละครบนห้องในแผนที่ Blueprint พร้อมระบบ AI จัดวางพิกัด NPC อัตโนมัติทั้งผ่าน Piggyback และ Separate Lane (ผู้เล่นย้ายเองได้หรือปล่อยให้ AI จัดให้ทั้งหมด)
 
 ---
 
@@ -104,16 +111,16 @@
 /                                        # Repository Root (GitHub Installable)
 ├── PROJECT_MASTER.md                    # เอกสารกลางหลักประจำโปรเจค (ไฟล์นี้)
 ├── CHANGELOG.md                         # ประวัติการอัปเดตระดับโปรเจค
-├── manifest.json                        # Root SillyTavern Extension Manifest (v1.0.0)
+├── manifest.json                        # Root SillyTavern Extension Manifest (v1.1.0)
 ├── index.js / style.css                 # Root Bridge โหลดเข้า sillycore-extension/
 ├── sillycore-extension/                 # Native SillyTavern Extension (Pure Vanilla ES Modules, Zero Demo Data)
 │   ├── manifest.json / index.js / style.css
 │   ├── PROJECT_MASTER.md / CHANGELOG.md # Mirror Docs ภายในโฟลเดอร์ Extension
 │   └── src/
 │       ├── core/                        # changelog, modulesRegistry, storage, apiEngine, piggyback,
-│       │                                # memorySearch, injector, lorebook, migration, eventBus
-│       ├── modules/                     # replyStudio, director, enhance, npcForge,
-│       │                                # relations (v3.6), worldState (v3.7), prose (v2), timeline (v3), phone (v2)
+│       │                                # memorySearch, injector, lorebook (v1.1), sfx (v1.1), migration, eventBus
+│       ├── modules/                     # replyStudio, director (v3), enhance, npcForge,
+│       │                                # relations (v3.6), worldState (v3.7), prose (v2), timeline (v3), phone (v2.2)
 │       └── ui/                          # panel, quickBar, whatsNewModal, phase2Panes, phase3Panes, phase4Panes, phonePane
 └── src/                                 # AI Studio 1:1 Frosted-Glass Preview Workbench (React + Vite, Demo Data Only)
     ├── App.tsx

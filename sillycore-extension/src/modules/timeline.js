@@ -569,7 +569,7 @@ ${digestLines}`,
  * Export Story Arcs & Pinned/Open Memory Anchors into Native ST Lorebook
  * (or portable ST World Info JSON in Preview Workbench).
  */
-export async function exportTimelineToLorebook(rawTimeline, worldName = '') {
+export function buildTimelineLorebookEntries(rawTimeline) {
   const tl = ensureTimelineShape(rawTimeline);
   const entries = [];
 
@@ -598,5 +598,9 @@ export async function exportTimelineToLorebook(rawTimeline, worldName = '') {
     });
   }
 
-  return exportEntriesToLorebook(worldName, entries);
+  return entries;
+}
+
+export async function exportTimelineToLorebook(rawTimeline, worldName = '') {
+  return exportEntriesToLorebook(worldName, buildTimelineLorebookEntries(rawTimeline));
 }

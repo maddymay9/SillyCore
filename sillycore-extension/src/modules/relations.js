@@ -714,7 +714,7 @@ export async function scanCastFromContextSeparateLane({
  * Export tracked Relations NPC profiles & pinned milestones into Native ST Lorebook
  * (or portable ST World Info JSON in Preview Workbench).
  */
-export async function exportRelationsToLorebook(relationsData, worldName = '') {
+export function buildRelationsLorebookEntries(relationsData) {
   const npcs =
     relationsData && typeof relationsData.npcs === 'object' && relationsData.npcs !== null
       ? relationsData.npcs
@@ -744,7 +744,10 @@ export async function exportRelationsToLorebook(relationsData, worldName = '') {
       constant: p.role !== 'supporting',
     });
   }
+  return entries;
+}
 
-  return exportEntriesToLorebook(worldName, entries);
+export async function exportRelationsToLorebook(relationsData, worldName = '') {
+  return exportEntriesToLorebook(worldName, buildRelationsLorebookEntries(relationsData));
 }
 

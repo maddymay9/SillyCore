@@ -18,11 +18,26 @@ import {
   getLorebookDiagnostics,
   LOREBOOK_SYSTEM_MATRIX,
   isLorebookReadEnabled,
+  listAvailableLorebooksWithState,
+  readActiveLorebookContext,
+  previewLorebookExportDiff,
+  exportEntriesToLorebook,
+  extractCanonFromActiveLorebooks,
   runReleaseHealthCheck,
 } from '../core/lorebook.js';
-import { exportWorldToLorebook } from '../modules/worldState.js';
-import { exportRelationsToLorebook } from '../modules/relations.js';
-import { exportTimelineToLorebook } from '../modules/timeline.js';
+import { playSfx, playSfxPreview, SFX_TYPES } from '../core/sfx.js';
+import {
+  buildWorldLorebookEntries,
+  exportWorldToLorebook,
+  upsertWorldLocation,
+  ensureWorldStateShape,
+} from '../modules/worldState.js';
+import {
+  buildRelationsLorebookEntries,
+  exportRelationsToLorebook,
+  createRelationProfile,
+} from '../modules/relations.js';
+import { buildTimelineLorebookEntries, exportTimelineToLorebook } from '../modules/timeline.js';
 import { listConnectionProfiles } from '../core/apiEngine.js';
 import { eventBus } from '../core/eventBus.js';
 import { renderUpdateStripHtml, openWhatsNewModal } from './whatsNewModal.js';
@@ -111,6 +126,9 @@ export class SillyCorePanel {
     this.showSynergy = false;
     this.memoryQuery = '';
     this.lorebookExportMsg = '';
+    this.lbDiff = null; // { kind, worldName, counts, items }
+    this.lbExtract = null; // { mode, booksScanned, totalEntriesScanned, characters, locations }
+    this.lbExtractBusy = false;
     this.dialog = null;
     this.p2 = createPhase2State();
     this.p3 = createPhase3State();
@@ -150,12 +168,14 @@ export class SillyCorePanel {
       }
       const btn = e.target.closest('[data-sc-action]');
       if (!btn) return;
+      if (btn.dataset.scAction !== 'sfx-test') playSfx('tap');
       this._handleAction(btn.dataset.scAction, btn.dataset);
     });
 
     dialog.addEventListener('change', (e) => {
       const el = e.target.closest('[data-sc-change]');
       if (!el) return;
+      if (el.type === 'checkbox') playSfx('toggle');
       this._handleChange(el.dataset.scChange, el);
     });
 
@@ -385,6 +405,14 @@ export class SillyCorePanel {
           </button>
         `
       ).join('');
+      const sfxCfg = settings.sfx || { enabled: false, volume: 0.35 };
+      const sfxVolPct = Math.round((Number(sfxCfg.volume) || 0.35) * 100);
+      const sfxTestHtml = Object.values(SFX_TYPES)
+        .map(
+          (s) =>
+            `<button type="button" class="sc-btn" style="min-height:30px;padding:4px 10px;font-size:11px" data-sc-action="sfx-test" data-sfx="${esc(s.id)}"><i class="fa-solid fa-volume-high"></i> ${esc(s.label)}</button>`
+        )
+        .join('');
       return `
         ${segBar}
         <div class="sc-card">
@@ -392,15 +420,154 @@ export class SillyCorePanel {
           <p class="sc-card-desc">5 ธีมมืดกระจกฝ้า + 3 ธีมสว่างพาสเทล เปลี่ยนทันทีโดยไม่ต้องรีโหลด</p>
           <div class="sc-theme-grid">${themeHtml}</div>
         </div>
+
+        <div class="sc-card">
+          <div class="sc-row" style="border:none;padding:0">
+            <div class="sc-row-info">
+              <div class="sc-row-name">Optional Tactile SFX (เสียงสัมผัส UI · Web Audio)</div>
+              <div class="sc-row-sub">เสียงสังเคราะห์เบาๆ เมื่อแตะปุ่ม/สวิตช์/บันทึก (ปิดเป็นค่าเริ่มต้น · 0 ไฟล์เสียงภายนอก)</div>
+            </div>
+            <label class="sc-switch" aria-label="เปิดปิดเสียงสัมผัส UI">
+              <input type="checkbox" data-sc-change="sfx-toggle" ${sfxCfg.enabled ? 'checked' : ''} />
+              <span class="sc-switch-track"></span>
+            </label>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
+            <span class="sc-card-desc" style="margin:0;white-space:nowrap">ความดัง: <strong class="sc-mono">${sfxVolPct}%</strong></span>
+            <input type="range" min="10" max="100" step="5" value="${sfxVolPct}" style="flex:1;accent-color:var(--sc-accent)" data-sc-change="sfx-volume" />
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${sfxTestHtml}</div>
+        </div>
       `;
     }
 
     if (this.controlSubTab === 'lorebook') {
       const diag = await getLorebookDiagnostics();
+      const booksList = await listAvailableLorebooksWithState(settings);
+      const lbPreview = await readActiveLorebookContext({
+        chatText: '',
+        maxTokens: Number(settings.lorebook?.readTokenBudget) || 1800,
+        enabled: settings.lorebook?.enabled !== false,
+        settingsOverride: settings,
+      });
       const chatId = this.getCurrentChatId();
       const chatState = await storage.loadChatState(chatId);
       const qa = await runReleaseHealthCheck(settings, chatState);
       const lb = settings.lorebook || {};
+      const filterMode = lb.filterMode === 'selective' ? 'selective' : 'auto';
+
+      const booksHtml = booksList.length
+        ? booksList
+            .map(
+              (b) => `
+            <div class="sc-row">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">
+                <input type="checkbox" data-sc-change="lb-book-toggle" data-book="${esc(b.name)}" ${b.selected ? 'checked' : ''} style="accent-color:var(--sc-accent);width:16px;height:16px;flex-shrink:0" />
+                <div class="sc-row-info">
+                  <div class="sc-row-name">${esc(b.name)} ${b.priority === 'high' ? '<span class="sc-mono" style="font-size:10px;color:#fbbf24;margin-left:4px">★ หลัก</span>' : ''}</div>
+                  <div class="sc-row-sub">${b.entryCount} รายการ · ~${b.approxTokens}t ${b.isActiveInST ? '· เปิดอยู่ใน ST' : ''}</div>
+                </div>
+              </div>
+              <button type="button" class="sc-btn ${b.priority === 'high' ? 'sc-btn-primary' : ''}" style="min-height:28px;padding:3px 9px;font-size:11px;flex-shrink:0" data-sc-action="lb-book-priority" data-book="${esc(b.name)}">
+                ${b.priority === 'high' ? '★ หลัก' : '☆ ปกติ'}
+              </button>
+            </div>
+          `
+            )
+            .join('')
+        : '<p class="sc-card-desc">ยังไม่พบ Lorebook ที่เปิดอยู่ใน SillyTavern (เปิด World Info ในการ์ดหรือแชทเพื่อคัดกรองรายเล่ม)</p>';
+
+      const diffHtml = this.lbDiff
+        ? `
+          <div style="margin-top:10px;padding:10px;border-radius:12px;border:1px solid var(--sc-border);background:var(--sc-input-bg);display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+              <div style="font-size:12px;font-weight:700">พรีวิว Diff → ${esc(this.lbDiff.worldName)}</div>
+              <div class="sc-mono" style="font-size:10.5px">
+                <span style="color:#34d399">ใหม่ ${this.lbDiff.counts.new}</span> ·
+                <span style="color:#fbbf24">อัปเดต ${this.lbDiff.counts.update}</span> ·
+                <span style="color:var(--sc-text-muted)">เดิม ${this.lbDiff.counts.unchanged}</span>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto">
+              ${this.lbDiff.items
+                .map((it) => {
+                  const badgeColor =
+                    it.status === 'new' ? '#34d399' : it.status === 'update' ? '#fbbf24' : 'var(--sc-text-muted)';
+                  const badgeLabel = it.status === 'new' ? 'NEW' : it.status === 'update' ? 'UPDATE' : 'SAME';
+                  return `
+                    <label style="display:flex;align-items:flex-start;gap:8px;padding:7px 8px;border-radius:9px;border:1px solid var(--sc-border);background:var(--sc-card);cursor:pointer">
+                      <input type="checkbox" data-sc-change="lb-diff-item" data-id="${esc(it.id)}" ${it.selected ? 'checked' : ''} style="margin-top:2px;accent-color:var(--sc-accent)" />
+                      <div style="min-width:0;flex:1">
+                        <div style="font-size:11.5px;font-weight:700;display:flex;justify-content:space-between;gap:6px">
+                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.comment)}</span>
+                          <span class="sc-mono" style="font-size:10px;color:${badgeColor};flex-shrink:0">${badgeLabel}</span>
+                        </div>
+                        <div style="font-size:10.5px;color:var(--sc-text-muted);margin-top:2px;line-height:1.35">${esc(it.afterContent.slice(0, 140))}${it.afterContent.length > 140 ? '…' : ''}</div>
+                        ${it.status === 'update' && it.beforeContent ? `<div style="font-size:10px;color:#fbbf24;margin-top:2px">เดิม: ${esc(it.beforeContent.slice(0, 90))}${it.beforeContent.length > 90 ? '…' : ''}</div>` : ''}
+                      </div>
+                    </label>
+                  `;
+                })
+                .join('')}
+            </div>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="sc-btn sc-btn-primary" style="flex:1;justify-content:center;font-size:11.5px" data-sc-action="lb-diff-confirm">
+                ยืนยันส่งออก (${this.lbDiff.items.filter((i) => i.selected).length} รายการ)
+              </button>
+              <button type="button" class="sc-btn" style="font-size:11.5px" data-sc-action="lb-diff-close">ปิด</button>
+            </div>
+          </div>
+        `
+        : '';
+
+      const extractHtml = this.lbExtract
+        ? `
+          <div style="margin-top:10px;padding:10px;border-radius:12px;border:1px solid var(--sc-border);background:var(--sc-input-bg);display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:700">
+              <span>ผลสกัด (${this.lbExtract.mode === 'ai' ? 'AI Lane' : '0 API ฟรี'}) · ${this.lbExtract.totalEntriesScanned} รายการ</span>
+              <span class="sc-mono" style="color:var(--sc-accent)">${this.lbExtract.characters.length} ตัวละคร · ${this.lbExtract.locations.length} สถานที่</span>
+            </div>
+            ${this.lbExtract.characters.length === 0 && this.lbExtract.locations.length === 0
+              ? '<div class="sc-card-desc">ไม่พบตัวละครหรือสถานที่ที่จำแนกได้ใน Lorebook ที่เลือก</div>'
+              : `
+                <div style="display:flex;flex-direction:column;gap:5px;max-height:210px;overflow-y:auto">
+                  ${this.lbExtract.characters
+                    .map(
+                      (c) => `
+                    <label style="display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:8px;border:1px solid var(--sc-border);background:var(--sc-card);cursor:pointer">
+                      <input type="checkbox" data-sc-change="lb-ext-char" data-id="${esc(c.id)}" ${c.selected ? 'checked' : ''} style="margin-top:2px;accent-color:var(--sc-accent)" />
+                      <div style="min-width:0;flex:1">
+                        <div style="font-size:11.5px;font-weight:700">[ตัวละคร] ${esc(c.name)} <span class="sc-mono" style="font-size:10px;color:#f472b6">${esc(c.role)}</span></div>
+                        <div style="font-size:10.5px;color:var(--sc-text-muted)">${esc(c.summary.slice(0, 120))}</div>
+                      </div>
+                    </label>
+                  `
+                    )
+                    .join('')}
+                  ${this.lbExtract.locations
+                    .map(
+                      (l) => `
+                    <label style="display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:8px;border:1px solid var(--sc-border);background:var(--sc-card);cursor:pointer">
+                      <input type="checkbox" data-sc-change="lb-ext-loc" data-id="${esc(l.id)}" ${l.selected ? 'checked' : ''} style="margin-top:2px;accent-color:var(--sc-accent)" />
+                      <div style="min-width:0;flex:1">
+                        <div style="font-size:11.5px;font-weight:700">[สถานที่] ${esc(l.parentHint ? `${l.parentHint} › ` : '')}${esc(l.name)}</div>
+                        <div style="font-size:10.5px;color:var(--sc-text-muted)">${esc(l.description.slice(0, 120))}</div>
+                      </div>
+                    </label>
+                  `
+                    )
+                    .join('')}
+                </div>
+                <div style="display:flex;gap:6px">
+                  <button type="button" class="sc-btn sc-btn-primary" style="flex:1;justify-content:center;font-size:11.5px" data-sc-action="lb-ext-import">
+                    นำเข้า Relations + World Atlas (${this.lbExtract.characters.filter((c) => c.selected).length + this.lbExtract.locations.filter((l) => l.selected).length})
+                  </button>
+                  <button type="button" class="sc-btn" style="font-size:11.5px" data-sc-action="lb-ext-close">ปิด</button>
+                </div>
+              `}
+          </div>
+        `
+        : '';
 
       const matrixHtml = LOREBOOK_SYSTEM_MATRIX.map((row) => {
         const readOn = isLorebookReadEnabled(settings, row.id);
@@ -413,7 +580,7 @@ export class SillyCorePanel {
                   ${row.canRead ? 'READ' : ''}${row.canExport ? ' + EXPORT' : ''}
                 </span>
               </div>
-              <div class="sc-row-sub">${esc(row.readRole)}</div>
+              <div class="sc-row-sub">${esc(row.readUsage || row.readRole || '')}</div>
             </div>
             <label class="sc-switch" aria-label="เปิดปิด Lorebook ขาอ่าน ${esc(row.name)}">
               <input type="checkbox" data-sc-change="lb-module-read" data-module="${esc(row.id)}" ${readOn ? 'checked' : ''} />
@@ -443,7 +610,7 @@ export class SillyCorePanel {
           <div class="sc-row" style="border:none;padding:0">
             <div class="sc-row-info">
               <div class="sc-row-name">เชื่อมโยง ST Lorebook (7 ขาอ่าน · 4 ขาส่งออก)</div>
-              <div class="sc-row-sub">${esc(diag.note)}</div>
+              <div class="sc-row-sub">${esc(diag.note)} · พรีวิวปัจจุบัน ~${lbPreview.tokens}t (${lbPreview.entryCount} รายการ)</div>
             </div>
             <label class="sc-switch">
               <input type="checkbox" data-sc-change="lb-global-toggle" ${lb.enabled !== false ? 'checked' : ''} />
@@ -452,7 +619,7 @@ export class SillyCorePanel {
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
             <div>
-              <div class="sc-card-desc" style="margin-bottom:4px">Lorebook เป้าหมาย (เว้นว่าง = เล่มที่เปิดอยู่)</div>
+              <div class="sc-card-desc" style="margin-bottom:4px">Lorebook เป้าหมาย (เว้นว่าง = อัตโนมัติ)</div>
               <input class="sc-input" type="text" value="${esc(lb.targetWorldName || '')}" placeholder="ใช้ Lorebook ของการ์ด/แชทอัตโนมัติ" data-sc-change="lb-target-world" />
             </div>
             <div>
@@ -463,13 +630,36 @@ export class SillyCorePanel {
         </div>
 
         <div class="sc-card">
-          <h3 class="sc-card-title">ส่งออกข้อมูลเข้า ST Lorebook (1-Click Export)</h3>
-          <p class="sc-card-desc">ส่งสถานที่จาก World Atlas, ความสัมพันธ์ Relations และ Story Arcs/Anchors จาก Timeline เข้า Lorebook (NPC Forge ส่งออกรายตัวได้ในแท็บ NPC Forge)</p>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
-            <button type="button" class="sc-btn sc-btn-primary" style="justify-content:center;font-size:11.5px" data-sc-action="lb-export-world">ส่งออก World</button>
-            <button type="button" class="sc-btn sc-btn-primary" style="justify-content:center;font-size:11.5px" data-sc-action="lb-export-relations">ส่งออก Relations</button>
-            <button type="button" class="sc-btn sc-btn-primary" style="justify-content:center;font-size:11.5px" data-sc-action="lb-export-timeline">ส่งออก Timeline</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <h3 class="sc-card-title">Multi-Lorebook Selective Filter &amp; Priority</h3>
+            <div style="display:flex;gap:4px">
+              <button type="button" class="sc-btn ${filterMode === 'auto' ? 'sc-btn-primary' : ''}" style="min-height:26px;padding:2px 8px;font-size:11px" data-sc-action="lb-filter-mode" data-mode="auto">อ่านทุกเล่มที่เปิด</button>
+              <button type="button" class="sc-btn ${filterMode === 'selective' ? 'sc-btn-primary' : ''}" style="min-height:26px;padding:2px 8px;font-size:11px" data-sc-action="lb-filter-mode" data-mode="selective">เลือกเฉพาะเล่ม</button>
+            </div>
           </div>
+          <p class="sc-card-desc">ติ๊กเลือกเล่มที่จะส่งให้ SillyCore และติดดาว <strong>★ หลัก</strong> เพื่อคุ้มครองไม่ให้ถูกตัดเมื่อ Token เต็ม</p>
+          <div>${booksHtml}</div>
+        </div>
+
+        <div class="sc-card">
+          <h3 class="sc-card-title">1-Click Lorebook → Cast &amp; World Atlas Extractor</h3>
+          <p class="sc-card-desc">สแกน Lorebook ที่เลือกแล้วดึงตัวละครเข้า Relations/Phone และสถานที่เข้า World Atlas อัตโนมัติ (กันซ้ำ)</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <button type="button" class="sc-btn sc-btn-primary" style="justify-content:center;font-size:11.5px" data-sc-action="lb-extract-local" ${this.lbExtractBusy ? 'disabled' : ''}>สกัดฟรี (0 API)</button>
+            <button type="button" class="sc-btn" style="justify-content:center;font-size:11.5px" data-sc-action="lb-extract-ai" ${this.lbExtractBusy ? 'disabled' : ''}>${this.lbExtractBusy ? 'กำลังสกัด...' : 'สกัดด้วย AI (Separate Lane)'}</button>
+          </div>
+          ${extractHtml}
+        </div>
+
+        <div class="sc-card">
+          <h3 class="sc-card-title">ส่งออกข้อมูลเข้า ST Lorebook + Export Diff Preview</h3>
+          <p class="sc-card-desc">เทียบกับ Lorebook เดิมก่อนบันทึก (ใหม่ / อัปเดต / เหมือนเดิม) เลือกรายการที่ต้องการเขียนได้ทีละข้อ</p>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+            <button type="button" class="sc-btn sc-btn-primary" style="justify-content:center;font-size:11.5px" data-sc-action="lb-preview-export" data-kind="world">Diff World</button>
+            <button type="button" class="sc-btn sc-btn-primary" style="justify-content:center;font-size:11.5px" data-sc-action="lb-preview-export" data-kind="relations">Diff Relations</button>
+            <button type="button" class="sc-btn sc-btn-primary" style="justify-content:center;font-size:11.5px" data-sc-action="lb-preview-export" data-kind="timeline">Diff Timeline</button>
+          </div>
+          ${diffHtml}
           ${this.lorebookExportMsg ? `<div class="sc-card-desc" style="color:var(--sc-accent);margin-top:6px;font-weight:600">${esc(this.lorebookExportMsg)}</div>` : ''}
         </div>
 
@@ -480,7 +670,7 @@ export class SillyCorePanel {
 
         <div class="sc-card">
           <div style="display:flex;justify-content:space-between;align-items:baseline">
-            <h3 class="sc-card-title">Phase 4.3 Release QA Self-Check (v${esc(APP_VERSION)})</h3>
+            <h3 class="sc-card-title">Release QA Self-Check (v${esc(APP_VERSION)})</h3>
             <span class="sc-mono" style="font-size:12px;color:${qa.allPassed ? '#34d399' : '#fbbf24'}">${qa.passCount}/${qa.totalCount} PASS</span>
           </div>
           <div>${qaHtml}</div>
@@ -901,6 +1091,127 @@ export class SillyCorePanel {
       storage.saveGlobalSettings({ api: { ...(settings.api || {}), maxTokens: val } });
       this.render();
     }
+    if (action === 'sfx-test' && dataset.sfx) {
+      const settings = storage.getGlobalSettings();
+      playSfxPreview(dataset.sfx, settings.sfx?.volume ?? 0.35);
+    }
+    if (action === 'lb-filter-mode' && dataset.mode) {
+      const settings = storage.getGlobalSettings();
+      storage.saveGlobalSettings({
+        lorebook: { ...(settings.lorebook || {}), filterMode: dataset.mode === 'selective' ? 'selective' : 'auto' },
+      });
+      this.render();
+    }
+    if (action === 'lb-book-priority' && dataset.book) {
+      const settings = storage.getGlobalSettings();
+      const prev = Array.isArray(settings.lorebook?.priorityBooks) ? settings.lorebook.priorityBooks : [];
+      const next = prev.includes(dataset.book) ? prev.filter((n) => n !== dataset.book) : [...prev, dataset.book];
+      storage.saveGlobalSettings({ lorebook: { ...(settings.lorebook || {}), priorityBooks: next } });
+      this.render();
+    }
+    if (action === 'lb-preview-export' && dataset.kind) {
+      const settings = storage.getGlobalSettings();
+      const chatId = this.getCurrentChatId();
+      const chatState = await storage.loadChatState(chatId);
+      const targetWorld = settings.lorebook?.targetWorldName || '';
+      const entries =
+        dataset.kind === 'world'
+          ? buildWorldLorebookEntries(chatState.world)
+          : dataset.kind === 'relations'
+            ? buildRelationsLorebookEntries(chatState.relations)
+            : buildTimelineLorebookEntries(chatState.timeline);
+      const diff = await previewLorebookExportDiff({ worldName: targetWorld, entries });
+      this.lbDiff = { kind: dataset.kind, ...diff };
+      this.lorebookExportMsg = diff.items.length
+        ? `พร้อมตรวจ Diff (${diff.counts.new} ใหม่ · ${diff.counts.update} อัปเดต · ${diff.counts.unchanged} เดิม)`
+        : 'ยังไม่มีข้อมูลสำหรับส่งออกในโมดูลนี้';
+      this.render();
+    }
+    if (action === 'lb-diff-close') {
+      this.lbDiff = null;
+      this.render();
+    }
+    if (action === 'lb-diff-confirm' && this.lbDiff) {
+      const picked = this.lbDiff.items.filter((i) => i.selected).map((i) => i.entry);
+      try {
+        const res = await exportEntriesToLorebook(this.lbDiff.worldName, picked);
+        this.lorebookExportMsg = res.message;
+        if (res.ok) playSfx('success');
+        if (res.mode === 'portable_json' && res.fallbackJson && typeof Blob !== 'undefined') {
+          const blob = new Blob([JSON.stringify(res.fallbackJson, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${res.worldName || 'SillyCore_Lore'}.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        this.lbDiff = null;
+      } catch (err) {
+        this.lorebookExportMsg = `ส่งออกไม่สำเร็จ: ${err?.message || err}`;
+      }
+      this.render();
+    }
+    if (action === 'lb-extract-local' || action === 'lb-extract-ai') {
+      const settings = storage.getGlobalSettings();
+      this.lbExtractBusy = true;
+      this.render();
+      try {
+        this.lbExtract = await extractCanonFromActiveLorebooks({
+          settings,
+          useAI: action === 'lb-extract-ai',
+          apiConfig: settings.api,
+        });
+        playSfx('ping');
+      } catch (err) {
+        this.lorebookExportMsg = `สกัด Lorebook ไม่สำเร็จ: ${err?.message || err}`;
+      } finally {
+        this.lbExtractBusy = false;
+        this.render();
+      }
+    }
+    if (action === 'lb-ext-close') {
+      this.lbExtract = null;
+      this.render();
+    }
+    if (action === 'lb-ext-import' && this.lbExtract) {
+      const chatId = this.getCurrentChatId();
+      const chatState = await storage.loadChatState(chatId);
+      chatState.relations = chatState.relations || { npcs: {} };
+      chatState.relations.npcs = chatState.relations.npcs || {};
+      let addedChars = 0;
+      for (const c of this.lbExtract.characters.filter((x) => x.selected)) {
+        if (!chatState.relations.npcs[c.name]) {
+          const prof = createRelationProfile(c.name, { role: c.role || 'supporting' });
+          if (c.summary) prof.lastThought = c.summary;
+          chatState.relations.npcs[c.name] = prof;
+          addedChars += 1;
+        }
+      }
+      let nextWorld = ensureWorldStateShape(chatState.world || {});
+      let addedLocs = 0;
+      for (const l of this.lbExtract.locations.filter((x) => x.selected)) {
+        let parentId = '';
+        if (l.parentHint) {
+          const pRes = upsertWorldLocation(nextWorld, { name: l.parentHint, description: '' });
+          nextWorld = pRes.world;
+          parentId = pRes.node?.id || '';
+        }
+        const res = upsertWorldLocation(nextWorld, {
+          name: l.name,
+          parentId,
+          description: l.description || '',
+        });
+        nextWorld = res.world;
+        if (!res.wasMerged && !res.duplicateBlocked) addedLocs += 1;
+      }
+      chatState.world = nextWorld;
+      await storage.saveChatState(chatId, chatState);
+      this.lorebookExportMsg = `นำเข้าจาก Lorebook สำเร็จ: +${addedChars} ตัวละคร (Relations/Phone) · +${addedLocs} สถานที่ (World Atlas)`;
+      this.lbExtract = null;
+      playSfx('unlock');
+      this.render();
+    }
     if (action === 'lb-export-world' || action === 'lb-export-relations' || action === 'lb-export-timeline') {
       const settings = storage.getGlobalSettings();
       const chatId = this.getCurrentChatId();
@@ -1035,6 +1346,47 @@ export class SillyCorePanel {
     if (changeType === 'lb-module-read' && el.dataset.module) {
       const nextMap = { ...(settings.lorebook?.readByModule || {}), [el.dataset.module]: Boolean(el.checked) };
       storage.saveGlobalSettings({ lorebook: { ...(settings.lorebook || {}), readByModule: nextMap } });
+      this.render();
+    }
+    if (changeType === 'lb-book-toggle' && el.dataset.book) {
+      const book = el.dataset.book;
+      const lb = settings.lorebook || {};
+      const mode = lb.filterMode === 'selective' ? 'selective' : 'auto';
+      if (mode === 'selective') {
+        const prevSel = Array.isArray(lb.selectedBooks) ? lb.selectedBooks : [];
+        const nextSel = el.checked ? [...new Set([...prevSel, book])] : prevSel.filter((n) => n !== book);
+        storage.saveGlobalSettings({ lorebook: { ...lb, selectedBooks: nextSel } });
+      } else {
+        const prevEx = Array.isArray(lb.excludedBooks) ? lb.excludedBooks : [];
+        const nextEx = el.checked ? prevEx.filter((n) => n !== book) : [...new Set([...prevEx, book])];
+        storage.saveGlobalSettings({ lorebook: { ...lb, excludedBooks: nextEx } });
+      }
+      this.render();
+    }
+    if (changeType === 'lb-diff-item' && el.dataset.id && this.lbDiff) {
+      const item = this.lbDiff.items.find((i) => i.id === el.dataset.id);
+      if (item) item.selected = Boolean(el.checked);
+      this.render();
+    }
+    if (changeType === 'lb-ext-char' && el.dataset.id && this.lbExtract) {
+      const item = this.lbExtract.characters.find((c) => c.id === el.dataset.id);
+      if (item) item.selected = Boolean(el.checked);
+      this.render();
+    }
+    if (changeType === 'lb-ext-loc' && el.dataset.id && this.lbExtract) {
+      const item = this.lbExtract.locations.find((l) => l.id === el.dataset.id);
+      if (item) item.selected = Boolean(el.checked);
+      this.render();
+    }
+    if (changeType === 'sfx-toggle') {
+      const enabled = Boolean(el.checked);
+      storage.saveGlobalSettings({ sfx: { ...(settings.sfx || { volume: 0.35 }), enabled } });
+      if (enabled) playSfxPreview('toggle', settings.sfx?.volume ?? 0.35);
+      this.render();
+    }
+    if (changeType === 'sfx-volume') {
+      const vol = Math.max(0.1, Math.min(1, (Number(el.value) || 35) / 100));
+      storage.saveGlobalSettings({ sfx: { ...(settings.sfx || { enabled: false }), volume: vol } });
       this.render();
     }
     if (changeType === 'storage-mode') {
